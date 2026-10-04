@@ -67,7 +67,7 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
   - stealing the first deal (抢庄): the declarer takes the deal, a pair override takes it over, a redeal when nobody declares, and normal rotation from round 2;
   - pairs and tractors (including level-card and joker edge cases) and structural following;
   - one- and two-deck throws, including weakest-component failure;
-  - final-trick ×2 kitty scoring, `floor(score / base)` advancement, role switching, dealer rotation, and passing Ace;
+  - final-trick ×2 kitty scoring, `floor(score / base)` advancement, the defender shutout, role switching, dealer rotation, and passing Ace;
   - privacy of `getPlayerView`;
   - complete bot-vs-bot matches with invariant checks.
 
@@ -219,12 +219,13 @@ server checks every opponent's hidden hand:
 **Scoring.**
 - Only the attacking team (抓分方) scores, by winning tricks that contain points.
 - **抠底, capturing the kitty:** if the attackers win the **final trick**, the buried kitty's points count **×2**. There are no pair or tractor multipliers. If the defenders win the final trick, the kitty scores 0.
-- **Advancement:** the attackers advance `floor(finalAttackScore / base)` levels. Defenders never advance for holding the attackers down.
+- **Advancement:** the attackers advance `floor(finalAttackScore / base)` levels.
+- **Defender shutout:** if the attackers finish with **0** (one deck) or **40 or less** (two decks), the defenders advance **2 levels**. Any other score gives the defenders nothing.
 
 **Role switching.** After **every** round the teams swap roles: the attackers become the
 next defenders, whatever the score. The dealer moves to the next seat, `(dealer + 1) % 4`,
-which is always on the new defending team. Advancing **past Ace** wins the match. Reaching
-Ace does not.
+which is always on the new defending team. Advancing **past Ace** wins the match, whether
+by attacking or by a shutout. Reaching Ace does not.
 
 ### Terminology
 

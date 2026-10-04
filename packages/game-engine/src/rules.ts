@@ -18,6 +18,10 @@ export interface RuleSet {
   totalPoints: number;
   /** Scoring unit: attackers advance floor(score / baseAttackScore) levels. */
   baseAttackScore: number;
+  /** Defender shutout: defenders advance when the final attack score is at or below this. */
+  shutoutMaxAttackScore: number;
+  /** Levels the defenders gain for a shutout. */
+  shutoutDefenderLevels: 2;
   /** 抠底: buried point cards always count ×2, regardless of the final trick's shape. */
   kittyPointMultiplier: 2;
   allowPairToOverrideSingleTrump: boolean;
@@ -39,6 +43,8 @@ export const ONE_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 12,
   totalPoints: 100,
   baseAttackScore: 40,
+  shutoutMaxAttackScore: 0,
+  shutoutDefenderLevels: 2,
   kittyPointMultiplier: 2,
   allowPairToOverrideSingleTrump: false,
   allowPairToOverridePairTrump: false,
@@ -59,6 +65,8 @@ export const TWO_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 25,
   totalPoints: 200,
   baseAttackScore: 80,
+  shutoutMaxAttackScore: 40,
+  shutoutDefenderLevels: 2,
   kittyPointMultiplier: 2,
   allowPairToOverrideSingleTrump: true,
   allowPairToOverridePairTrump: false,

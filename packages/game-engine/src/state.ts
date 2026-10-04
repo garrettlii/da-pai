@@ -65,9 +65,15 @@ export interface RoundResult {
   kittyBonus: number;
   finalAttackScore: number;
   threshold: number;
+  /** Defenders gain levels when finalAttackScore is at or below this. */
+  shutoutMaxAttackScore: number;
   levelsGained: number;
   attackingLevelBefore: Rank;
   attackingLevelAfter: Rank;
+  defenderLevelsGained: number;
+  defendingLevelBefore: Rank;
+  defendingLevelAfter: Rank;
+  /** True when either team advanced past Ace (see matchWinner). */
   passedAce: boolean;
   nextDefendingTeam: Team;
   nextAttackingTeam: Team;

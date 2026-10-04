@@ -20,6 +20,10 @@ function Row({ label, value, strong = false }: { label: string; value: React.Rea
   );
 }
 
+function levelChange(before: string, after: string, passedAce: boolean): string {
+  return passedAce ? `${before} → past A (wins!)` : `${before} → ${after}`;
+}
+
 /** End-of-round breakdown (GAMERULES §44). */
 export function RoundSummary({ view, meta, onContinue, matchOverActions }: RoundSummaryProps) {
   const r: RoundResult | null = view.roundResult;
@@ -57,8 +61,18 @@ export function RoundSummary({ view, meta, onContinue, matchOverActions }: Round
 
         <div className="mt-3 space-y-1 border-t pt-3">
           <Row label="Threshold" value={r.threshold} />
-          <Row label="Levels gained" value={`+${r.levelsGained}`} strong />
-          <Row label={`Team ${r.attackingTeam}`} value={r.passedAce ? `${r.attackingLevelBefore} → past A (wins!)` : `${r.attackingLevelBefore} → ${r.attackingLevelAfter}`} />
+          <Row label="Shutout (defenders +2)" value={r.shutoutMaxAttackScore === 0 ? "0" : `≤ ${r.shutoutMaxAttackScore}`} />
+          {r.defenderLevelsGained > 0 ? (
+            <>
+              <Row label="Shutout! Defenders gain" value={`+${r.defenderLevelsGained}`} strong />
+              <Row label={`Team ${r.defendingTeam}`} value={levelChange(r.defendingLevelBefore, r.defendingLevelAfter, r.passedAce)} />
+            </>
+          ) : (
+            <>
+              <Row label="Levels gained" value={`+${r.levelsGained}`} strong />
+              <Row label={`Team ${r.attackingTeam}`} value={levelChange(r.attackingLevelBefore, r.attackingLevelAfter, r.passedAce)} />
+            </>
+          )}
         </div>
 
         {!matchOver && (

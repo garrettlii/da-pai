@@ -1077,7 +1077,8 @@ This is true in both one-deck and two-deck modes.
 
 This house rule intentionally differs from common Wikipedia scoring tables.
 
-Do NOT give the defending team automatic level advancement because the attacking team scored poorly.
+Do NOT give the defending team level advancement because the attacking team scored poorly.
+The one exception is the defender shutout below, a house rule added by the project owner.
 
 Use:
 
@@ -1158,6 +1159,43 @@ score = 80
 
 Point totals naturally occur in increments of 5.
 
+## Defender shutout (house rule, added by the project owner)
+
+If the defenders hold the attackers to almost nothing, the **defending team** jumps
+**2 levels**, mirroring the attackers' 2-level jump:
+
+```text
+ONE_DECK:  finalAttackScore = 0    → defenders +2
+TWO_DECK:  finalAttackScore <= 40  → defenders +2
+any other score                    → defenders +0
+```
+
+```ts
+const defenderLevels =
+  finalAttackScore <= (deckMode === "one-deck" ? 0 : 40) ? 2 : 0;
+```
+
+- Use the final attack score, after any doubled kitty points.
+- There is no 1-level defender advance. In one-deck mode, 5–35 points gives the
+  defenders nothing, and so does 45–75 in two-deck mode.
+- A shutout score is always below the base threshold, so at most one team advances
+  in a round.
+- Roles still switch afterwards (§33). The shutout team attacks next round at its
+  new level.
+- A shutout that takes the defenders past Ace wins the match (§35).
+
+Examples:
+
+```text
+two decks, Team A defending at level 5
+attackers score 40
+→ Team A advances 5 → 7
+
+one deck, Team A defending at level 9
+attackers score 5
+→ nobody advances
+```
+
 ---
 
 # 33. Team roles after every round
@@ -1170,7 +1208,7 @@ The current **defending team becomes the attacking team**.
 
 This happens whether or not the attackers reached the base threshold.
 
-The only question is whether the attacking team's own level increased before it becomes the next defending team.
+The only question is which team's level, if either, increased before the roles switch.
 
 Example:
 
@@ -1201,6 +1239,23 @@ Team B scores 170.
 Next round:
 Team B defends at level 6.
 Team A attacks.
+```
+
+Shutout example:
+
+```text
+Team A defending at level 6
+Team B attacking at level 4
+
+Team B scores 30 in two-deck mode.
+
+30 <= 40
+→ Team A advances two levels.
+6 → 8.
+
+Next round:
+Team B defends at level 4.
+Team A attacks at level 8.
 ```
 
 This role-switch behavior is authoritative.
@@ -1250,7 +1305,7 @@ team is fixed in advance. Everyone races to show a 2:
 
 Apply advancement before starting the next round.
 
-If level advancement takes the attacking team past Ace:
+If level advancement takes either team past Ace (attackers by score, or defenders by a shutout):
 
 ```text
 that team wins the match immediately
@@ -1597,6 +1652,9 @@ For one deck, display threshold `40`.
 
 For two decks, display threshold `80`.
 
+After a defender shutout, show the defending team's gain instead, e.g.
+`Shutout! Defenders gain: +2` and `Team A: 6 → 8`.
+
 If attackers win the final trick, reveal the final buried kitty visually and show:
 
 ```text
@@ -1851,6 +1909,15 @@ Test:
 
 ```ts
 levelsAdvanced === Math.floor(score / baseScore)
+```
+
+Test the defender shutout:
+
+```text
+one deck:  0 → defenders +2, 5 → +0
+two decks: 40 → defenders +2, 45 → +0
+judged after the doubled kitty
+a shutout past Ace wins the match
 ```
 
 ---
@@ -2167,7 +2234,10 @@ No pair/tractor-specific kitty multiplier.
 Scoring:
 attackers gain floor(score / baseScore) levels.
 
-Defenders do NOT gain levels because attackers scored below threshold.
+Defender shutout:
+1-deck: attackers score 0 → defenders gain 2 levels.
+2-deck: attackers score 40 or less → defenders gain 2 levels.
+Otherwise defenders do NOT gain levels.
 
 After every round:
 attackers become defenders.
@@ -2304,6 +2374,7 @@ The project is complete when:
 - attack points are correct;
 - final-trick kitty points are doubled exactly once;
 - level advancement follows `floor(score / baseScore)`;
+- a defender shutout (0 with one deck, ≤ 40 with two) gives the defenders +2;
 - roles switch after every round;
 - advancing past Ace wins;
 - hidden information never leaks;

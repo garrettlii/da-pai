@@ -27,6 +27,7 @@ function checkRoundTotals(state: GameState): void {
   const r = round.result;
   expect(r.finalAttackScore).toBe(r.capturedPoints + r.kittyBonus);
   expect(r.levelsGained).toBe(Math.floor(r.finalAttackScore / state.rules.baseAttackScore));
+  expect(r.defenderLevelsGained).toBe(r.finalAttackScore <= state.rules.shutoutMaxAttackScore ? 2 : 0);
   expect(r.kittyBonus).toBe(r.attackersWonFinalTrick ? totalPoints(round.buried) * 2 : 0);
 }
 

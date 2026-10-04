@@ -24,6 +24,10 @@ export interface TutorialTip {
   tip?: string;
 }
 
+function shutoutText(maxScore: number): string {
+  return maxScore === 0 ? "0 points" : `${maxScore} points or fewer`;
+}
+
 const POINTS_REMINDER = "Points: every 5 is worth 5, every 10 and K is worth 10.";
 
 export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string): TutorialTip {
@@ -40,7 +44,7 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
     ? `Trump, highest first: big joker, small joker, ${level}${SUIT_SYMBOL[view.trumpSuit]}, the other ${level}s, then ${SUIT_NAME[view.trumpSuit]} from A down. Trump beats every other suit.`
     : `Trump will be both jokers, every ${level}, and every card of the trump suit. Trump beats every other suit.`;
   const roleText = defending
-    ? `You and ${partner} are defending: keep 5s, 10s and Ks away from the attackers. Every ${unit} points they collect moves them up a level.`
+    ? `You and ${partner} are defending: keep 5s, 10s and Ks away from the attackers. Every ${unit} points they collect moves them up a level. Hold them to ${shutoutText(view.rules.shutoutMaxAttackScore)} and your team jumps ${view.rules.shutoutDefenderLevels} levels.`
     : `You and ${partner} are attacking: win tricks that hold 5s, 10s and Ks. Every ${unit} points you collect moves your team up a level.`;
 
   switch (view.phase) {
@@ -170,7 +174,9 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
       const outcome =
         result.levelsGained > 0
           ? `That's ${result.levelsGained} level${result.levelsGained > 1 ? "s" : ""} up for Team ${result.attackingTeam}, to ${result.attackingLevelAfter}.`
-          : `They needed ${result.threshold} to go up a level, so nobody moves up — defenders never gain levels.`;
+          : result.defenderLevelsGained > 0
+            ? `That's a shutout, so the defenders, Team ${result.defendingTeam}, jump ${result.defenderLevelsGained} levels to ${result.defendingLevelAfter}.`
+            : `They needed ${result.threshold} to go up a level, so nobody moves up. Defenders only gain levels by holding the attackers to ${shutoutText(result.shutoutMaxAttackScore)}.`;
       return {
         title: "Round over",
         text: `The attackers scored ${result.finalAttackScore}: ${result.capturedPoints} from tricks${bonus}. ${outcome}`,

@@ -34,7 +34,7 @@ import { advanceLevel } from "./levels.js";
 import type { TrumpContext } from "./ranking.js";
 import { shuffle, type Rng } from "./rng.js";
 import { getRuleSet, type DeckMode, type RuleSet } from "./rules.js";
-import { kittyScore, levelsAdvanced, nextDealer } from "./scoring.js";
+import { defenderLevelsAdvanced, kittyScore, levelsAdvanced, nextDealer } from "./scoring.js";
 import { nextSeat, otherTeam, seatAfter, teamOf, type Seat, type Team } from "./seats.js";
 import type { CompletedTrick, GameState, RoundResult, RoundState, TrumpResolution } from "./state.js";
 import { evaluateThrow } from "./throws.js";
@@ -438,7 +438,9 @@ function endRound(state: GameState, finalTrick: CompletedTrick, events: Events):
   const gained = levelsAdvanced(finalAttackScore, state.rules.baseAttackScore);
   const advance = advanceLevel(state.teamLevels[attackers], gained);
   state.teamLevels[attackers] = advance.to;
-  const matchWinner = advance.passedAce ? attackers : null;
+  const defenderAdvance = advanceLevel(state.teamLevels[state.defendingTeam], defenderLevelsAdvanced(finalAttackScore, state.rules));
+  state.teamLevels[state.defendingTeam] = defenderAdvance.to;
+  const matchWinner = advance.passedAce ? attackers : defenderAdvance.passedAce ? state.defendingTeam : null;
   const result: RoundResult = {
     roundNumber: state.roundNumber,
     dealer: state.dealer,
@@ -455,10 +457,14 @@ function endRound(state: GameState, finalTrick: CompletedTrick, events: Events):
     kittyBonus: kitty.bonus,
     finalAttackScore,
     threshold: state.rules.baseAttackScore,
+    shutoutMaxAttackScore: state.rules.shutoutMaxAttackScore,
     levelsGained: gained,
     attackingLevelBefore: advance.from,
     attackingLevelAfter: advance.to,
-    passedAce: advance.passedAce,
+    defenderLevelsGained: defenderAdvance.levelsGained,
+    defendingLevelBefore: defenderAdvance.from,
+    defendingLevelAfter: defenderAdvance.to,
+    passedAce: matchWinner !== null,
     nextDefendingTeam: attackers,
     nextAttackingTeam: state.defendingTeam,
     nextDealer: nextDealer(state.dealer),

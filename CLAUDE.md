@@ -64,7 +64,9 @@ After making changes:
 - If attackers win the final trick, buried point cards count ×2.
 - There are no pair/tractor-specific kitty multipliers.
 - Attackers advance floor(finalAttackScore / scoringUnit) levels.
-- Defenders do not advance for holding attackers below the threshold.
+- Defender shutout: if attackers finish with 0 (1-deck) or at most 40 (2-deck),
+  defenders advance 2 levels. Otherwise defenders do not advance. A shutout past
+  Ace wins the match.
 - First round only (抢庄): whoever's declaration sets trump takes the deal and
   their team defends; a 2-deck pair override takes the deal over; nobody
   declaring means a redeal (no kitty reveal in round 1).

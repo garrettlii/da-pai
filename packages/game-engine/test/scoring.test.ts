@@ -3,6 +3,7 @@ import {
   advanceLevel,
   createPlayingState,
   createSeededRng,
+  defenderLevelsAdvanced,
   kittyScore,
   levelsAdvanced,
   nextDealer,
@@ -79,6 +80,38 @@ describe("level advancement = floor(score / base)", () => {
   it("equals Math.floor(score / base) for every multiple of 5", () => {
     for (const base of [40, 80]) {
       for (let score = 0; score <= 400; score += 5) expect(levelsAdvanced(score, base)).toBe(Math.floor(score / base));
+    }
+  });
+});
+
+describe("defender shutout: +2 at 0 points (one deck) or at most 40 (two decks)", () => {
+  it("one deck: only a score of exactly 0", () => {
+    const table: [number, number][] = [
+      [0, 2],
+      [5, 0],
+      [35, 0],
+      [40, 0],
+    ];
+    for (const [score, levels] of table) expect(defenderLevelsAdvanced(score, ONE_DECK_RULES)).toBe(levels);
+  });
+
+  it("two decks: 40 or less", () => {
+    const table: [number, number][] = [
+      [0, 2],
+      [5, 2],
+      [40, 2],
+      [45, 0],
+      [75, 0],
+      [80, 0],
+    ];
+    for (const [score, levels] of table) expect(defenderLevelsAdvanced(score, TWO_DECK_RULES)).toBe(levels);
+  });
+
+  it("never advances both teams in the same round", () => {
+    for (const rules of [ONE_DECK_RULES, TWO_DECK_RULES]) {
+      for (let score = 0; score <= 400; score += 5) {
+        expect(levelsAdvanced(score, rules.baseAttackScore) > 0 && defenderLevelsAdvanced(score, rules) > 0).toBe(false);
+      }
     }
   });
 });
@@ -220,9 +253,67 @@ describe("role switch after every round", () => {
     expect(s.levelRank).toBe("7");
   });
 
-  it("defenders never advance from holding attackers low", () => {
+  /** Two-deck version of finishRound: defender North wins the last trick, so the score is exactly attackerPoints. */
+  function finishTwoDeckRound(attackerPoints: number, opts: Partial<FinalTrickOptions> = {}): GameState {
+    const s0 = finalTrick({ deckMode: "two-deck", hands: ["AH", "3H", "4H", "6H"], buried: "3C 4C 6C 7C 8C 9C 3D 4D", attackerPoints, ...opts });
+    return playTrick(s0, ["AH", "3H", "4H", "6H"]);
+  }
+
+  it("one-deck shutout: defenders +2, and roles still swap", () => {
     const s = finishRound(0, { teamLevels: { A: "9", B: "3" } });
+    expect(s.teamLevels).toEqual({ A: "J", B: "3" });
+    expect(s.round.result).toMatchObject({
+      levelsGained: 0,
+      defenderLevelsGained: 2,
+      defendingTeam: "A",
+      defendingLevelBefore: "9",
+      defendingLevelAfter: "J",
+      shutoutMaxAttackScore: 0,
+      passedAce: false,
+      matchWinner: null,
+    });
+    const next = nextRound(s);
+    expect(next.defendingTeam).toBe("B");
+    expect(next.levelRank).toBe("3");
+  });
+
+  it("one deck: 5 points is not a shutout", () => {
+    const s = finishRound(5, { teamLevels: { A: "9", B: "3" } });
     expect(s.teamLevels).toEqual({ A: "9", B: "3" });
+    expect(s.round.result?.defenderLevelsGained).toBe(0);
+  });
+
+  it("two-deck shutout: attackers held to 40 → defenders +2", () => {
+    const s = finishTwoDeckRound(40, { teamLevels: { A: "5", B: "3" } });
+    expect(s.teamLevels).toEqual({ A: "7", B: "3" });
+    expect(s.round.result).toMatchObject({ defenderLevelsGained: 2, shutoutMaxAttackScore: 40 });
+  });
+
+  it("two decks: 45 is neither a shutout nor an attacker level", () => {
+    const s = finishTwoDeckRound(45, { teamLevels: { A: "5", B: "3" } });
+    expect(s.teamLevels).toEqual({ A: "5", B: "3" });
+    expect(s.round.result).toMatchObject({ levelsGained: 0, defenderLevelsGained: 0 });
+  });
+
+  it("the shutout is judged on the final score after the doubled kitty", () => {
+    // Attackers take the last trick: 35 captured + 5♣ buried ×2 = 45 > 40.
+    const s0 = finalTrick({ deckMode: "two-deck", hands: ["3H", "AH", "4H", "6H"], buried: "5C 3C 4C 6C 7C 8C 9C 3D", attackerPoints: 35 });
+    const r = playTrick(s0, ["3H", "AH", "4H", "6H"]).round.result!;
+    expect(r.finalAttackScore).toBe(45);
+    expect(r.defenderLevelsGained).toBe(0);
+  });
+
+  it("a defender shutout that passes Ace wins the match", () => {
+    const s = finishRound(0, { teamLevels: { A: "K", B: "3" } });
+    expect(s.phase).toBe("MATCH_COMPLETE");
+    expect(s.matchWinner).toBe("A");
+    expect(s.round.result).toMatchObject({ passedAce: true, matchWinner: "A", defendingLevelAfter: "A" });
+  });
+
+  it("a defender shutout that lands on Ace continues the match", () => {
+    const s = finishRound(0, { teamLevels: { A: "Q", B: "3" } });
+    expect(s.phase).toBe("ROUND_SCORING");
+    expect(s.teamLevels.A).toBe("A");
   });
 
   it("requires a random source (or preset deck) for the next round", () => {
