@@ -1,0 +1,24 @@
+{
+  "name": "sheng-ji",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @shengji/server --filter @shengji/web dev",
+    "dev:debug": "pnpm --parallel --filter @shengji/server --filter @shengji/web run --if-present dev:debug",
+    "dev:web": "pnpm --filter @shengji/web dev",
+    "dev:server": "pnpm --filter @shengji/server dev",
+    "build": "pnpm -r --if-present build",
+    "start": "pnpm --filter @shengji/server start",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

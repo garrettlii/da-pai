@@ -1,0 +1,157 @@
+/**
+ * Four-browser helpers. Each page is a separate browser context (separate
+ * localStorage), i.e. a separate player. Players act through the real UI —
+ * clicking cards and buttons. To choose *which* legal cards to click, a page
+ * reads its own projection (exposed only by development builds) and asks the
+ * engine's bot helper, exactly what that player could see on screen.
+ */
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import {
+  chooseBotCommand,
+  createSeededRng,
+  getDeclarationOptions,
+  type PlayerGameView,
+  type Rng,
+} from "../packages/game-engine/src/index.js";
+
+declare global {
+  interface Window {
+    __SHENGJI_VIEW__?: PlayerGameView | null;
+  }
+}
+
+export interface Player {
+  name: string;
+  context: BrowserContext;
+  page: Page;
+}
+
+export async function openPlayers(browser: Browser, names: string[]): Promise<Player[]> {
+  return Promise.all(
+    names.map(async (name) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      page.on("pageerror", (error) => {
+        throw new Error(`[${name}] page error: ${error.message}`);
+      });
+      await page.goto("/");
+      return { name, context, page };
+    }),
+  );
+}
+
+export async function closePlayers(players: Player[]): Promise<void> {
+  await Promise.all(players.map((p) => p.context.close()));
+}
+
+export async function createRoom(player: Player): Promise<string> {
+  await player.page.getByTestId("name-input").fill(player.name);
+  await player.page.getByTestId("create-room").click();
+  const code = (await player.page.getByTestId("room-code").textContent())?.trim() ?? "";
+  expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+  return code;
+}
+
+export async function joinRoom(player: Player, code: string): Promise<void> {
+  await player.page.getByTestId("name-input").fill(player.name);
+  await player.page.getByTestId("code-input").fill(code);
+  await player.page.getByTestId("join-room").click();
+  await expect(player.page.getByTestId("lobby")).toBeVisible();
+}
+
+export async function viewOf(page: Page): Promise<PlayerGameView | null> {
+  return page.evaluate(() => window.__SHENGJI_VIEW__ ?? null);
+}
+
+async function clickCards(page: Page, cardIds: string[]): Promise<void> {
+  for (const id of cardIds) {
+    const card = page.locator(`[data-card-id="${id}"]`);
+    await card.click();
+    await expect(card).toHaveAttribute("aria-pressed", "true");
+  }
+}
+
+/**
+ * Performs one legal action for this player through the UI if they have one.
+ * Returns true if something was done.
+ */
+export async function act(player: Player, rng: Rng): Promise<boolean> {
+  const { page } = player;
+  const view = await viewOf(page);
+  if (!view) return false;
+
+  if (view.phase === "ROUND_SCORING") {
+    const button = page.getByTestId("continue-round");
+    if (!view.roundResult || !(await button.isVisible()) || (await button.isDisabled())) return false;
+    await button.click();
+    return true;
+  }
+
+  const command = chooseBotCommand(view, rng, { declareChance: 0, throwChance: 0.25 });
+  if (!command) return false;
+  switch (command.type) {
+    case "BURY_CARDS":
+      await clickCards(page, command.cardIds);
+      await expect(page.getByTestId("bury-count")).toHaveText(`${command.cardIds.length} / ${view.rules.kittySize} selected`);
+      await page.getByTestId("bury-button").click();
+      break;
+    case "PLAY_CARDS":
+      await clickCards(page, command.cardIds);
+      // Enter plays the selection (the Play button does the same).
+      await page.keyboard.press("Enter");
+      break;
+    case "PASS_DECLARATION":
+      if (!(await page.getByTestId("pass-declaration").isVisible())) return false;
+      await page.getByTestId("pass-declaration").click();
+      break;
+    case "DECLARE_TRUMP": {
+      // Only offered by the bot policy in the first-round last call (抢庄), where passing would redeal.
+      const wanted = [...command.cardIds].sort().join();
+      const option = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules).find(
+        (o) => o.cards.map((c) => c.id).sort().join() === wanted,
+      );
+      if (!option) return false;
+      try {
+        // One click declares; there is no confirmation step.
+        await page.getByTestId(`declare-${option.kind}-${option.suit}`).click({ timeout: 2000 });
+      } catch {
+        return false; // the window closed (redeal) while clicking; try again on the next pass
+      }
+      break;
+    }
+  }
+  if (command.type === "DECLARE_TRUMP" || command.type === "PASS_DECLARATION") {
+    // Declarations race in real time (抢庄): another player may have got there first.
+    await page.waitForFunction((rev) => (window.__SHENGJI_VIEW__?.revision ?? rev) > rev, view.revision, { timeout: 5_000 }).catch(() => {});
+    return true;
+  }
+  // The authoritative server must accept it: the revision advances and no error is shown.
+  await page.waitForFunction((rev) => (window.__SHENGJI_VIEW__?.revision ?? rev) > rev, view.revision, { timeout: 15_000 });
+  await expect(page.getByTestId("error")).toHaveCount(0);
+  return true;
+}
+
+/** Drives all players through the UI until `done` holds for every page. */
+export async function playUntil(
+  players: Player[],
+  done: (view: PlayerGameView) => boolean,
+  options: { seed?: string; onStep?: (step: number) => Promise<void>; timeoutMs?: number } = {},
+): Promise<void> {
+  const rng = createSeededRng(options.seed ?? "e2e");
+  const deadline = Date.now() + (options.timeoutMs ?? 240_000);
+  let step = 0;
+  for (;;) {
+    const views = await Promise.all(players.map((p) => viewOf(p.page)));
+    if (views.every((v) => v && done(v))) return;
+    if (Date.now() > deadline) throw new Error(`playUntil timed out; phases: ${views.map((v) => v?.phase).join(", ")}`);
+    let acted = false;
+    for (const player of players) {
+      if (await act(player, rng)) {
+        acted = true;
+        step++;
+        await options.onStep?.(step);
+      }
+    }
+    if (!acted) await players[0]!.page.waitForTimeout(100);
+  }
+}

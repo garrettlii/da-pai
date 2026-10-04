@@ -1,0 +1,146 @@
+import { expect, test } from "@playwright/test";
+import { teamOf } from "../packages/game-engine/src/index.js";
+import { closePlayers, createRoom, joinRoom, openPlayers, playUntil, viewOf, type Player } from "./helpers.js";
+
+const NAMES = ["Alice", "Bob", "Carol", "Dan"];
+
+async function setUpRoom(players: Player[], mode: "one-deck" | "two-deck"): Promise<string> {
+  const [host, ...guests] = players as [Player, ...Player[]];
+  const code = await createRoom(host);
+  await expect(host.page.getByTestId("start-game")).toBeDisabled();
+  for (const [i, guest] of guests.entries()) {
+    // Codes are case-insensitive.
+    await joinRoom(guest, i === 0 ? code.toLowerCase() : code);
+  }
+  await expect(host.page.getByTestId("lobby-seat-3")).toContainText("Dan");
+  await expect(host.page.getByTestId("lobby-seat-0")).toContainText("Host");
+
+  // Only the host chooses the mode.
+  await expect(guests[0]!.page.getByTestId("mode-one-deck")).toBeDisabled();
+  await host.page.getByTestId(`mode-${mode}`).click(); // server-controlled: updates after the round trip
+  await expect(host.page.getByTestId(`mode-${mode}`)).toBeChecked();
+  for (const guest of guests) await expect(guest.page.getByTestId(`mode-${mode}`)).toBeChecked();
+
+  await expect(guests[0]!.page.getByTestId("start-game")).toHaveCount(0);
+  await host.page.getByTestId("start-game").click();
+  for (const p of players) await expect(p.page.getByTestId("status-bar")).toBeVisible();
+  return code;
+}
+
+async function expectPrivateHands(players: Player[], expectedPerPlayer: number): Promise<void> {
+  const views = await Promise.all(players.map((p) => viewOf(p.page)));
+  const ids = views.flatMap((v) => v!.hand.map((c) => c.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  views.forEach((v, seat) => {
+    expect(v!.seat).toBe(seat);
+    expect(v!.hand).toHaveLength(expectedPerPlayer);
+    // Other hands are only ever counts.
+    expect(v!.handCounts).toEqual([expectedPerPlayer, expectedPerPlayer, expectedPerPlayer, expectedPerPlayer]);
+  });
+}
+
+test("four browsers play a full one-deck round, reconnect mid-round, and swap roles", async ({ browser }) => {
+  const players = await openPlayers(browser, NAMES);
+  try {
+    await setUpRoom(players, "one-deck");
+    for (const p of players) await p.page.waitForFunction(() => window.__SHENGJI_VIEW__?.dealtCount === 48);
+    const dealt = await Promise.all(players.map((p) => viewOf(p.page)));
+    if (dealt.every((v) => v!.phase === "DEALING_AND_DECLARING" || v!.phase === "TRUMP_FINALIZATION")) {
+      await expectPrivateHands(players, 12);
+    }
+
+    let reconnected = false;
+    await playUntil(players, (v) => v.phase === "ROUND_SCORING" || v.phase === "MATCH_COMPLETE", {
+      seed: "one-deck",
+      onStep: async () => {
+        // Partway through the tricks, Carol's tab dies and comes back.
+        const carol = players[2]!;
+        const view = await viewOf(carol.page);
+        if (reconnected || !view || view.phase !== "PLAYING" || view.completedTricks.length < 3) return;
+        reconnected = true;
+        const handBefore = view.hand.map((c) => c.id).sort();
+        await carol.page.close();
+        await expect(players[0]!.page.getByTestId("seat-2")).toHaveAttribute("aria-label", /disconnected/);
+        carol.page = await carol.context.newPage();
+        await carol.page.goto("/");
+        await carol.page.waitForFunction(() => !!window.__SHENGJI_VIEW__);
+        const after = (await viewOf(carol.page))!;
+        expect(after.seat).toBe(2);
+        expect(after.hand.map((c) => c.id).sort()).toEqual(handBefore);
+        await expect(players[0]!.page.getByTestId("seat-2")).not.toHaveAttribute("aria-label", /disconnected/);
+      },
+    });
+    expect(reconnected).toBe(true);
+
+    // Every browser shows the same round summary.
+    for (const p of players) await expect(p.page.getByTestId("round-summary")).toBeVisible();
+    const results = await Promise.all(players.map(async (p) => JSON.stringify((await viewOf(p.page))!.roundResult)));
+    expect(new Set(results).size).toBe(1);
+    const finalView = (await viewOf(players[0]!.page))!;
+    const result = finalView.roundResult!;
+    // 抢庄: whoever's declaration set trump took the deal, and their team defended.
+    expect(result.dealer).toBe(finalView.declarationHistory.at(-1)!.seat);
+    expect(result.defendingTeam).toBe(teamOf(result.dealer));
+    expect(result.nextDefendingTeam).not.toBe(result.defendingTeam);
+
+    // Everyone continues; round 2 starts with the teams' roles swapped.
+    await playUntil(players, (v) => v.roundNumber === 2, { seed: "continue" });
+    for (const p of players) {
+      const v = (await viewOf(p.page))!;
+      expect(v.defendingTeam).toBe(result.nextDefendingTeam);
+      expect(v.dealer).toBe(result.nextDealer);
+    }
+  } finally {
+    await closePlayers(players);
+  }
+});
+
+test("two-deck: a player declares trump through the UI and the round is playable to the end", async ({ browser }) => {
+  const players = await openPlayers(browser, NAMES);
+  try {
+    await setUpRoom(players, "two-deck");
+    // First round: nobody deals until someone shows a 2 (抢庄).
+    await expect(players[0]!.page.getByTestId("status-teams")).toContainText("Undecided");
+    // Declare with the first legal option any player sees (during dealing or the last call).
+    let declared = false;
+    for (let attempt = 0; attempt < 200 && !declared; attempt++) {
+      for (const p of players) {
+        const button = p.page.locator('[data-testid^="declare-single-"], [data-testid^="declare-pair-"]').first();
+        // One click declares (no confirmation); the click fails only if the window just closed.
+        if (await button.isVisible().catch(() => false)) {
+          declared = await button.click({ timeout: 2000 }).then(
+            () => true,
+            () => false,
+          );
+          if (declared) break;
+        }
+      }
+      const phase = (await viewOf(players[0]!.page))?.phase;
+      if (phase !== "DEALING_AND_DECLARING" && phase !== "KITTY_TRUMP_REVEAL" && phase !== "TRUMP_FINALIZATION") break;
+      if (!declared) await players[0]!.page.waitForTimeout(50);
+    }
+
+    // With 8 level cards among 100 dealt, someone can always declare.
+    expect(declared).toBe(true);
+    await playUntil(players, (v) => v.phase === "PLAYING" || v.phase === "ROUND_SCORING", { seed: "two-deck-setup" });
+    const views = await Promise.all(players.map((p) => viewOf(p.page)));
+    for (const v of views) {
+      expect(v!.trumpSuit).not.toBeNull();
+      expect(v!.trump).toEqual(views[0]!.trump);
+      expect(v!.declarationHistory.length).toBeGreaterThan(0);
+      expect(v!.trump?.source).toBe("declaration");
+      // The declarer took the deal; a pair override would have taken it over.
+      expect(v!.dealer).toBe(v!.declarationHistory.at(-1)!.seat);
+      expect(v!.defendingTeam).toBe(teamOf(v!.dealer));
+    }
+    // Only the dealer ever sees the 8 buried cards.
+    const dealerView = views.find((v) => v!.seat === v!.dealer)!;
+    expect(dealerView.buried).toHaveLength(8);
+    for (const v of views) if (v!.seat !== v!.dealer) expect(v!.buried).toBeNull();
+
+    await playUntil(players, (v) => v.phase === "ROUND_SCORING" || v.phase === "MATCH_COMPLETE", { seed: "two-deck" });
+    for (const p of players) await expect(p.page.getByTestId("round-summary")).toBeVisible();
+  } finally {
+    await closePlayers(players);
+  }
+});

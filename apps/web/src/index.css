@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  background: radial-gradient(ellipse at center, #17734a 0%, #0d5535 55%, #083a24 100%);
+  color: white;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-bold shadow transition focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-gold {
+    @apply bg-amber-400 text-amber-950 hover:bg-amber-300;
+  }
+  .btn-light {
+    @apply bg-white text-slate-900 hover:bg-slate-100;
+  }
+  .btn-ghost {
+    @apply bg-white/15 text-white hover:bg-white/25;
+  }
+  .btn-xs {
+    @apply rounded bg-white/15 px-2 py-0.5 font-semibold text-white hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300;
+  }
+}
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes trick-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.card-enter {
+  animation: card-enter 180ms ease-out;
+}
+
+/* A rejected play: the cards shake and go gray for a second. */
+@keyframes card-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  55% {
+    transform: translateX(-5px) rotate(-2deg);
+  }
+  35%,
+  75% {
+    transform: translateX(5px) rotate(2deg);
+  }
+}
+
+@keyframes card-gray {
+  0%,
+  75% {
+    filter: grayscale(1) brightness(0.7);
+  }
+  100% {
+    filter: none;
+  }
+}
+
+.card-reject {
+  display: block;
+  animation:
+    card-shake 420ms ease-in-out,
+    card-gray 1000ms ease-in;
+}
+
+.trick-enter {
+  animation: trick-enter 220ms ease-out;
+}
+
+.hand-scroll {
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-enter,
+  .trick-enter {
+    animation: none;
+  }
+  .card-reject {
+    animation: card-gray 1000ms ease-in;
+  }
+}

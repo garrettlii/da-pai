@@ -1,0 +1,26 @@
+{
+  "name": "@shengji/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "NODE_ENV=production node dist/index.js",
+    "build": "tsc --noEmit -p tsconfig.json && esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:fastify --external:socket.io --external:@fastify/static",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "dev:debug": "SHENGJI_DEBUG=1 SHENGJI_FAST=1 tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.5",
+    "@shengji/game-engine": "workspace:*",
+    "@shengji/shared": "workspace:*",
+    "fastify": "^5.12.5",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15"
+  }
+}
