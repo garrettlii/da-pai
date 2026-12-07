@@ -2,7 +2,9 @@ import { useState } from "react";
 import { getRuleSet, teamOf, type DeckMode, type Seat } from "@shengji/game-engine";
 import type { LobbyState, SeatInfo } from "@shengji/shared";
 import type { OnlineSession } from "../client/OnlineSession";
-import { seatName } from "../ui/labels";
+import { seatName, TEAM_NAME_ZH } from "../ui/labels";
+import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
+import { Zh } from "./Zh";
 
 export interface LobbyProps {
   session: OnlineSession;
@@ -11,14 +13,20 @@ export interface LobbyProps {
 
 const MODES: DeckMode[] = ["one-deck", "two-deck"];
 
-function modeDescription(mode: DeckMode): string {
+function modeDescription(mode: DeckMode, zhOnly: boolean): string {
   const rules = getRuleSet(mode);
+  if (zhOnly) {
+    return `${rules.deckCount * 54}张 · 每人${rules.cardsPerPlayer}张 · ${rules.kittySize}张底牌 · ${rules.baseAttackScore}分一级${
+      rules.allowPairs ? " · 含对子与拖拉机" : ""
+    }`;
+  }
   return `${rules.deckCount * 54} cards · ${rules.cardsPerPlayer} each · ${rules.kittySize}-card kitty · ${rules.baseAttackScore} pts per level${
     rules.allowPairs ? " · pairs & tractors" : ""
   }`;
 }
 
 export function Lobby({ session, lobby }: LobbyProps) {
+  const zhOnly = useChineseOnly();
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isHost = lobby.seats[lobby.you]?.isHost === true;
@@ -38,32 +46,51 @@ export function Lobby({ session, lobby }: LobbyProps) {
 
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-6" data-testid="lobby">
+      <div className="fixed right-4 top-4">
+        <button
+          type="button"
+          onClick={() => toggleChineseOnly()}
+          aria-pressed={zhOnly}
+          data-testid="zh-only-toggle"
+          className={`btn-xs border px-2.5 py-1 text-xs ${
+            zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/15"
+          }`}
+        >
+          <Zh placement="bottom">{zhOnly ? "纯中文" : "中英"}</Zh>
+        </button>
+      </div>
       <section className="flex flex-col items-center gap-2 text-center">
-        <span className="text-sm font-semibold uppercase tracking-widest text-emerald-100/80">Room code</span>
+        <span className="text-sm font-semibold uppercase tracking-widest text-emerald-100/80">
+          {zhOnly ? <Zh>房间号</Zh> : "Room code"}
+        </span>
         <div className="flex items-center gap-3">
           <output className="select-all rounded-xl bg-black/30 px-4 py-2 font-mono text-4xl font-black tracking-[0.25em]" data-testid="room-code">
             {lobby.code}
           </output>
           <button type="button" className="btn btn-light" onClick={() => void copy()} data-testid="copy-code">
-            {copied ? "Copied!" : "Copy Code"}
+            {zhOnly ? (copied ? <Zh>已复制</Zh> : <Zh>复制</Zh>) : copied ? "Copied!" : "Copy Code"}
           </button>
         </div>
-        <p className="text-sm text-white/70">Share this code with three friends. Teams: North + South vs East + West.</p>
+        <p className="text-sm text-white/70">
+          {zhOnly ? "将房间号分享给三位好友（北+南 对 东+西）。" : "Share this code with three friends. Teams: North + South vs East + West."}
+        </p>
       </section>
 
       <section className="grid w-full max-w-xl grid-cols-3 grid-rows-3 gap-2" aria-label="Seats">
-        <SeatSlot info={lobby.seats[0]} you={lobby.you} className="col-start-2 row-start-1" />
+        <SeatSlot info={lobby.seats[0]} you={lobby.you} zhOnly={zhOnly} className="col-start-2 row-start-1" />
         {/* Compass layout; play runs counter-clockwise N → W → S → E. */}
-        <SeatSlot info={lobby.seats[1]} you={lobby.you} className="col-start-1 row-start-2" />
+        <SeatSlot info={lobby.seats[1]} you={lobby.you} zhOnly={zhOnly} className="col-start-1 row-start-2" />
         <div className="col-start-2 row-start-2 flex items-center justify-center rounded-2xl bg-black/15 text-sm text-white/60">
-          {seated} / 4 seated
+          {zhOnly ? `${seated} / 4 已入座` : `${seated} / 4 seated`}
         </div>
-        <SeatSlot info={lobby.seats[3]} you={lobby.you} className="col-start-3 row-start-2" />
-        <SeatSlot info={lobby.seats[2]} you={lobby.you} className="col-start-2 row-start-3" />
+        <SeatSlot info={lobby.seats[3]} you={lobby.you} zhOnly={zhOnly} className="col-start-3 row-start-2" />
+        <SeatSlot info={lobby.seats[2]} you={lobby.you} zhOnly={zhOnly} className="col-start-2 row-start-3" />
       </section>
 
       <fieldset className="w-full max-w-xl rounded-2xl bg-black/25 p-4">
-        <legend className="px-1 text-sm font-semibold">Game mode {isHost ? "" : "(host chooses)"}</legend>
+        <legend className="px-1 text-sm font-semibold">
+          {zhOnly ? `牌局模式${isHost ? "" : "（房主选择）"}` : `Game mode ${isHost ? "" : "(host chooses)"}`}
+        </legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {MODES.map((mode) => (
             <label
@@ -82,11 +109,29 @@ export function Lobby({ session, lobby }: LobbyProps) {
                   onChange={() => void session.setMode(mode).then(report)}
                   data-testid={`mode-${mode}`}
                 />
-                {mode === "one-deck" ? "1 deck" : "2 decks"}
+                {mode === "one-deck" ? (zhOnly ? <Zh>一副牌</Zh> : "1 deck") : zhOnly ? <Zh>两副牌</Zh> : "2 decks"}
               </span>
-              <span className="text-xs text-white/75">{modeDescription(mode)}</span>
+              <span className="text-xs text-white/75">{modeDescription(mode, zhOnly)}</span>
             </label>
           ))}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3 text-sm">
+          <div>
+            <div className="font-semibold">{zhOnly ? "出牌记录" : "Move history"}</div>
+            <div className="text-xs text-white/70">
+              {zhOnly ? "允许玩家在右上角查看本局出牌记录" : "Allow players to expand a collapsible move log at the table"}
+            </div>
+          </div>
+          <label className={`flex items-center gap-2 font-semibold ${isHost ? "cursor-pointer" : "cursor-default opacity-80"}`}>
+            <input
+              type="checkbox"
+              checked={lobby.allowHistory}
+              disabled={!isHost}
+              onChange={(e) => void session.setHistory(e.target.checked).then(report)}
+              data-testid="toggle-history-setting"
+            />
+            <span>{zhOnly ? (lobby.allowHistory ? "开启" : "关闭") : lobby.allowHistory ? "Enabled" : "Disabled"}</span>
+          </label>
         </div>
       </fieldset>
 
@@ -99,15 +144,15 @@ export function Lobby({ session, lobby }: LobbyProps) {
             onClick={() => void session.start().then(report)}
             data-testid="start-game"
           >
-            Start Game
+            {zhOnly ? <Zh>开始游戏</Zh> : "Start Game"}
           </button>
         ) : (
           <span className="text-white/80" role="status">
-            Waiting for the host to start…
+            {zhOnly ? "等待房主开始…" : "Waiting for the host to start…"}
           </span>
         )}
         <button type="button" className="btn btn-ghost" onClick={() => void session.leave()} data-testid="leave-room">
-          Leave
+          {zhOnly ? <Zh>离开</Zh> : "Leave"}
         </button>
         {import.meta.env.DEV && lobby.debug && (
           <button type="button" className="btn btn-ghost border border-fuchsia-300/60" onClick={() => void session.debug("addBots").then(report)} data-testid="add-bots">
@@ -125,7 +170,7 @@ export function Lobby({ session, lobby }: LobbyProps) {
   );
 }
 
-function SeatSlot({ info, you, className }: { info: SeatInfo | undefined; you: Seat; className: string }) {
+function SeatSlot({ info, you, zhOnly, className }: { info: SeatInfo | undefined; you: Seat; zhOnly: boolean; className: string }) {
   if (!info) return null;
   const team = teamOf(info.seat);
   const mine = info.seat === you;
@@ -137,7 +182,13 @@ function SeatSlot({ info, you, className }: { info: SeatInfo | undefined; you: S
       data-testid={`lobby-seat-${info.seat}`}
     >
       <span className="text-xs font-semibold uppercase tracking-wide text-white/60">
-        {seatName(info.seat)} · Team {team}
+        {zhOnly ? (
+          <>
+            <Zh>{seatName(info.seat, true)}</Zh> · <Zh>{TEAM_NAME_ZH[team]}</Zh>
+          </>
+        ) : (
+          `${seatName(info.seat)} · Team ${team}`
+        )}
       </span>
       {info.name ? (
         <span className="flex max-w-full items-center gap-1 font-bold">
@@ -145,12 +196,12 @@ function SeatSlot({ info, you, className }: { info: SeatInfo | undefined; you: S
           <span className="truncate">{info.name}</span>
         </span>
       ) : (
-        <span className="italic text-white/50">Open seat</span>
+        <span className="italic text-white/50">{zhOnly ? "空位" : "Open seat"}</span>
       )}
       <span className="flex gap-1 text-[11px] font-semibold">
-        {info.isHost && <span className="rounded bg-amber-300 px-1.5 text-amber-950">Host</span>}
-        {mine && <span className="rounded bg-sky-200 px-1.5 text-sky-950">You</span>}
-        {info.isBot && <span className="rounded bg-slate-200 px-1.5 text-slate-800">Bot</span>}
+        {info.isHost && <span className="rounded bg-amber-300 px-1.5 text-amber-950">{zhOnly ? <Zh>房主</Zh> : "Host"}</span>}
+        {mine && <span className="rounded bg-sky-200 px-1.5 text-sky-950">{zhOnly ? <Zh>你</Zh> : "You"}</span>}
+        {info.isBot && <span className="rounded bg-slate-200 px-1.5 text-slate-800">{zhOnly ? <Zh>电脑</Zh> : "Bot"}</span>}
       </span>
     </div>
   );

@@ -5,7 +5,7 @@
  */
 import type { Server, Socket } from "socket.io";
 import { getPlayerView } from "@shengji/game-engine";
-import type { ClientToServerEvents, JoinResponse, ServerToClientEvents, SubmitResult, TableUpdate } from "@shengji/shared";
+import type { ClientToServerEvents, EmojiReaction, JoinResponse, ServerToClientEvents, SubmitResult, TableUpdate } from "@shengji/shared";
 import type { Room, RoomManager } from "./roomManager.js";
 
 export type IoServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -36,6 +36,12 @@ export function broadcastGame(io: IoServer, rooms: RoomManager, room: Room, upda
   }
 }
 
+export function broadcastReaction(io: IoServer, rooms: RoomManager, room: Room, reaction: EmojiReaction): void {
+  for (const { connectionId } of rooms.audience(room)) {
+    io.to(connectionId).emit("game:reaction", reaction);
+  }
+}
+
 export function attachSocketHandlers(io: IoServer, rooms: RoomManager, log: (message: string, error?: unknown) => void): void {
   io.on("connection", (socket: IoSocket) => {
     const id = socket.id;
@@ -59,11 +65,15 @@ export function attachSocketHandlers(io: IoServer, rooms: RoomManager, log: (mes
     socket.on("room:reconnect", (request, ack) => guarded<JoinResponse>(ack, () => rooms.reconnect(field(request, "token"), id)));
     socket.on("room:leave", (ack) => guarded<SubmitResult>(ack, () => rooms.leave(id)));
     socket.on("room:setMode", (request, ack) => guarded<SubmitResult>(ack, () => rooms.setMode(id, field(request, "deckMode"))));
+    socket.on("room:setHistory", (request, ack) =>
+      guarded<SubmitResult>(ack, () => rooms.setHistory(id, field(request, "allowHistory"))),
+    );
     socket.on("room:start", (ack) => guarded<SubmitResult>(ack, () => rooms.start(id)));
     socket.on("room:newMatch", (ack) => guarded<SubmitResult>(ack, () => rooms.newMatch(id)));
     socket.on("game:intent", (request, ack) =>
       guarded<SubmitResult>(ack, () => rooms.submit(id, field(request, "intent"), field(request, "revision"))),
     );
+    socket.on("game:react", (request, ack) => guarded<SubmitResult>(ack, () => rooms.react(id, field(request, "emoji"))));
     socket.on("debug:addBots", (ack) => guarded<SubmitResult>(ack, () => rooms.addBots(id)));
     socket.on("debug:autoPlay", (ack) => guarded<SubmitResult>(ack, () => rooms.autoPlay(id)));
     socket.on("debug:fastForward", (ack) => guarded<SubmitResult>(ack, () => rooms.fastForward(id)));

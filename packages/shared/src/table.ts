@@ -13,8 +13,12 @@ import {
   applyCommand,
   chooseBotCommand,
   createGame,
+  getEffectiveSuit,
   getPlayerView,
+  partnerOf,
   SEATS,
+  teamOf,
+  totalPoints,
   type BotOptions,
   type Card,
   type DeckMode,
@@ -26,7 +30,7 @@ import {
   type Rng,
   type Seat,
 } from "@shengji/game-engine";
-import type { ErrorInfo, SubmitResult, TableIntent } from "./protocol.js";
+import type { ErrorInfo, ReactionEmoji, SubmitResult, TableIntent } from "./protocol.js";
 import { realScheduler, type Scheduler } from "./scheduler.js";
 
 export interface TableTiming {
@@ -75,6 +79,38 @@ export const INSTANT_TIMING: TableTiming = {
 export interface TableUpdate {
   state: GameState;
   events: GameEvent[];
+  /** A bot taunting the other team after this update (see {@link botTaunt}). */
+  taunt?: BotTaunt;
+}
+
+export interface BotTaunt {
+  seat: Seat;
+  emoji: ReactionEmoji;
+}
+
+/** Chance (percent) a bot taunts after its team wins a trick with points. */
+export const TAUNT_CHANCE = 20;
+/** Higher chance when the team won by trumping and an opponent had to add points. */
+export const RUFF_TAUNT_CHANCE = 50;
+
+/**
+ * Now and then, a bot on the team that just won a point trick mocks the
+ * other team with a laugh or a (fake) cry. Only the trick winner or their
+ * partner taunts, and only if that seat is a bot.
+ */
+export function botTaunt(state: GameState, events: readonly GameEvent[], isBot: (seat: Seat) => boolean, rng: Rng): BotTaunt | null {
+  const done = events.find((e) => e.type === "TRICK_COMPLETED");
+  const trick = state.round.completedTricks.at(-1);
+  if (!done || done.type !== "TRICK_COMPLETED" || done.points === 0 || !trick) return null;
+  const seat = [done.winner, partnerOf(done.winner)].find(isBot);
+  if (seat === undefined) return null;
+  const ctx = { levelRank: state.levelRank, trumpSuit: state.round.trump?.suit ?? null };
+  const lead = trick.plays[0]?.cards[0];
+  const winning = trick.plays.find((p) => p.seat === done.winner)?.cards ?? [];
+  const ruffed = !!lead && getEffectiveSuit(lead, ctx) !== "trump" && winning.every((c) => getEffectiveSuit(c, ctx) === "trump");
+  const opponentsPaid = trick.plays.some((p) => teamOf(p.seat) !== teamOf(done.winner) && totalPoints(p.cards) > 0);
+  if (rng.nextInt(100) >= (ruffed && opponentsPaid ? RUFF_TAUNT_CHANCE : TAUNT_CHANCE)) return null;
+  return { seat, emoji: rng.nextInt(2) === 0 ? "laugh" : "sad" };
 }
 
 export interface GameTableOptions {
@@ -286,7 +322,8 @@ export class GameTable {
   }
 
   private emit(events: GameEvent[]): void {
-    const update = { state: this.state, events };
+    const taunt = botTaunt(this.state, events, (seat) => this.botSeats.has(seat), this.botRng) ?? undefined;
+    const update = { state: this.state, events, taunt };
     for (const listener of this.listeners) listener(update);
   }
 

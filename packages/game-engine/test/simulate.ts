@@ -9,12 +9,16 @@ import {
   type DeckMode,
   type GameCommand,
   type GameState,
+  type PlayerCommand,
+  type PlayerGameView,
   type Rng,
 } from "../src/index.js";
 
 export interface SimulationHooks {
   /** Called after every accepted command with the new state. */
   afterCommand?: (state: GameState, command: GameCommand) => void;
+  /** Replaces the default bot for some or all seats. */
+  chooseCommand?: (view: PlayerGameView, rng: Rng) => PlayerCommand | null;
 }
 
 export interface SimulationResult {
@@ -47,7 +51,8 @@ export function simulateMatch(deckMode: DeckMode, seed: string, maxRounds: numbe
   const botTurns = (): boolean => {
     let acted = false;
     for (const seat of SEATS) {
-      const command = chooseBotCommand(getPlayerView(state, seat), rng);
+      const view = getPlayerView(state, seat);
+      const command = hooks.chooseCommand ? hooks.chooseCommand(view, rng) : chooseBotCommand(view, rng);
       if (!command) continue;
       if (!apply(command)) {
         const result = applyCommand(state, command);

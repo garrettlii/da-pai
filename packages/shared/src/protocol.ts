@@ -38,6 +38,20 @@ export function parseTableIntent(raw: unknown): TableIntent | null {
   }
 }
 
+export type ReactionEmoji = "laugh" | "sad" | "angry";
+
+export const REACTION_EMOJIS: readonly ReactionEmoji[] = ["laugh", "sad", "angry"];
+
+export interface EmojiReaction {
+  id: number;
+  seat: Seat;
+  emoji: ReactionEmoji;
+}
+
+export function parseReactionEmoji(raw: unknown): ReactionEmoji | null {
+  return raw === "laugh" || raw === "sad" || raw === "angry" ? raw : null;
+}
+
 export type ProtocolErrorCode =
   | "STALE_REVISION"
   | "NOT_SEATED"
@@ -72,6 +86,7 @@ export interface SeatInfo {
 export interface TableMeta {
   seats: SeatInfo[];
   readyForNextRound: Seat[];
+  allowHistory: boolean;
 }
 
 export interface GameUpdate {
@@ -85,6 +100,8 @@ export interface LobbyState {
   deckMode: DeckMode;
   seats: SeatInfo[];
   started: boolean;
+  /** Whether move history is enabled for players at the table (host-controlled). */
+  allowHistory: boolean;
   /** The receiving client's seat. */
   you: Seat;
   /** True when the server exposes development tools (never in production). */
@@ -111,10 +128,12 @@ export interface ClientToServerEvents {
   "room:reconnect": (request: { token: string }, ack: (response: JoinResponse) => void) => void;
   "room:leave": (ack: (response: SubmitResult) => void) => void;
   "room:setMode": (request: { deckMode: DeckMode }, ack: (response: SubmitResult) => void) => void;
+  "room:setHistory": (request: { allowHistory: boolean }, ack: (response: SubmitResult) => void) => void;
   "room:start": (ack: (response: SubmitResult) => void) => void;
   /** Host only, after the match is won: everyone returns to the lobby with the same seats. */
   "room:newMatch": (ack: (response: SubmitResult) => void) => void;
   "game:intent": (request: { intent: TableIntent; revision: number }, ack: (response: SubmitResult) => void) => void;
+  "game:react": (request: { emoji: ReactionEmoji }, ack: (response: SubmitResult) => void) => void;
   /** Development only: rejected unless the server runs with SHENGJI_DEBUG=1 outside production. */
   "debug:addBots": (ack: (response: SubmitResult) => void) => void;
   "debug:autoPlay": (ack: (response: SubmitResult) => void) => void;
@@ -124,6 +143,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   "room:update": (lobby: LobbyState) => void;
   "game:update": (update: GameUpdate) => void;
+  "game:reaction": (reaction: EmojiReaction) => void;
   /** This connection's seat was reclaimed by another tab/device using the same token. */
   "session:replaced": () => void;
 }

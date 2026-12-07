@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { MAX_NAME_LENGTH, normalizeDisplayName, normalizeRoomCode, ROOM_CODE_LENGTH } from "@shengji/shared";
 import type { OnlineSession, SessionState } from "../client/OnlineSession";
+import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
+import { Zh } from "./Zh";
 
 const NAME_KEY = "shengji:name";
 
@@ -24,6 +26,7 @@ export interface LandingProps {
 }
 
 export function Landing({ session, state, onPlayLocal }: LandingProps) {
+  const zhOnly = useChineseOnly();
   const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState<"create" | "join" | "tutorial" | null>(null);
@@ -71,11 +74,32 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
 
   return (
     <Centered>
+      <div className="fixed right-4 top-4">
+        <button
+          type="button"
+          onClick={() => toggleChineseOnly()}
+          aria-pressed={zhOnly}
+          data-testid="zh-only-toggle"
+          className={`btn-xs border px-2.5 py-1 text-xs ${
+            zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/15"
+          }`}
+        >
+          <Zh placement="bottom">{zhOnly ? "纯中文" : "中英"}</Zh>
+        </button>
+      </div>
       <header className="text-center">
         <h1 className="text-5xl font-black tracking-tight">
-          升级 <span className="text-3xl font-bold text-emerald-200">Sheng Ji</span>
+          <Zh placement="bottom">升级</Zh> {!zhOnly && <span className="text-3xl font-bold text-emerald-200">Sheng Ji</span>}
         </h1>
-        <p className="mt-2 text-emerald-100/80">Four players · two teams · 1 or 2 decks</p>
+        <p className="mt-2 text-emerald-100/80">
+          {zhOnly ? (
+            <>
+              四人 · 两队 · <Zh>一副牌</Zh>或<Zh>两副牌</Zh>
+            </>
+          ) : (
+            "Four players · two teams · 1 or 2 decks"
+          )}
+        </p>
       </header>
 
       {state.notice && (
@@ -89,13 +113,13 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
 
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-black/25 p-5 shadow-xl">
         <label className="block">
-          <span className="mb-1 block text-sm font-semibold">Display name</span>
+          <span className="mb-1 block text-sm font-semibold">{zhOnly ? "昵称" : "Display name"}</span>
           <input
             className="w-full rounded-lg bg-white px-3 py-2 text-slate-900 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300"
             value={name}
             maxLength={MAX_NAME_LENGTH}
             autoComplete="nickname"
-            placeholder="Your name"
+            placeholder={zhOnly ? "输入你的名字" : "Your name"}
             onChange={(e) => setName(e.target.value)}
             data-testid="name-input"
           />
@@ -108,11 +132,11 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
           onClick={() => void run("create")}
           data-testid="create-room"
         >
-          {busy === "create" ? "Creating…" : "Create Room"}
+          {busy === "create" ? (zhOnly ? "创建中…" : "Creating…") : zhOnly ? <Zh>创建房间</Zh> : "Create Room"}
         </button>
 
         <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-white/60">
-          <span className="h-px flex-1 bg-white/20" /> or <span className="h-px flex-1 bg-white/20" />
+          <span className="h-px flex-1 bg-white/20" /> {zhOnly ? "或" : "or"} <span className="h-px flex-1 bg-white/20" />
         </div>
 
         <form className="flex gap-2" onSubmit={onJoin}>
@@ -125,13 +149,13 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
               autoCapitalize="characters"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Room code"
+              placeholder={zhOnly ? "房间号" : "Room code"}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               data-testid="code-input"
             />
           </label>
           <button type="submit" className="btn btn-light" disabled={!online || !validName || !validCode || busy !== null} data-testid="join-room">
-            {busy === "join" ? "Joining…" : "Join Room"}
+            {busy === "join" ? (zhOnly ? "加入中…" : "Joining…") : zhOnly ? <Zh>加入房间</Zh> : "Join Room"}
           </button>
         </form>
 
@@ -148,9 +172,9 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
       </div>
 
       <div className="flex flex-col items-center gap-1 text-center">
-        <span className="text-sm text-emerald-100/80">New to Sheng Ji?</span>
+        <span className="text-sm text-emerald-100/80">{zhOnly ? "新手入门？" : "New to Sheng Ji?"}</span>
         <button type="button" className="btn btn-light" disabled={!online || busy !== null} onClick={() => void run("tutorial")} data-testid="start-tutorial">
-          {busy === "tutorial" ? "Starting…" : "Learn to play — tutorial vs bots"}
+          {busy === "tutorial" ? (zhOnly ? "启动中…" : "Starting…") : zhOnly ? <Zh>教程</Zh> : "Learn to play — tutorial vs bots"}
         </button>
       </div>
 

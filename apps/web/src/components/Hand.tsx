@@ -1,7 +1,10 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Card } from "@shengji/game-engine";
 import { PlayingCard } from "./PlayingCard";
 import { cardText } from "../ui/labels";
+import { useChineseOnly } from "../ui/locale";
+import { sfx } from "../ui/sfx";
+import { useMediaQuery } from "../ui/useMediaQuery";
 
 export interface HandProps {
   cards: Card[];
@@ -13,15 +16,186 @@ export interface HandProps {
   /** Cards from a play the server just rejected; `nonce` restarts the animation on repeat rejections. */
   rejected?: { ids: ReadonlySet<string>; nonce: number } | null;
   disabled?: boolean;
+  /** Batch selection update used by drag/swipe and double-click group selection. */
+  onSetSelected?: (next: Set<string>) => void;
+  /** When provided, inserts a visual gap between cards of different effective suits. */
+  getEffectiveSuit?: (card: Card) => string;
+  /** Returns the card IDs of the pair/tractor group containing `card` (double-click toggles the whole group). */
+  getGroupIds?: (card: Card) => string[];
+  /** Distinct level-card tag (`级`) for cards matching the round's level rank. */
+  isLevel?: (card: Card) => boolean;
+  /** Corner indicator (`底`) for newly picked-up kitty cards during burying. */
+  isKitty?: (card: Card) => boolean;
+  /** Advisory dim for cards from unplayable suits when following suit. */
+  dimmedIds?: ReadonlySet<string>;
+  /** Right-click on the hand submits the current selection when ready. */
+  onQuickPlay?: () => void;
+}
+
+function overlapMarginClass(count: number): string {
+  if (count >= 28) return "-ml-10 sm:-ml-[3.75rem]";
+  if (count >= 21) return "-ml-9 sm:-ml-[3.35rem]";
+  if (count >= 13) return "-ml-7 sm:-ml-11";
+  if (count >= 7) return "-ml-6 sm:-ml-8";
+  return "-ml-3 sm:-ml-5";
+}
+
+function fanCardStyle(
+  index: number,
+  total: number,
+  hoveredIndex: number | null,
+  reducedMotion: boolean,
+): CSSProperties | undefined {
+  if (reducedMotion || total <= 1) return undefined;
+  const mid = (total - 1) / 2;
+  const offset = index - mid;
+  const step = Math.min(1.45, 28 / Math.max(1, total - 1));
+  const deg = Math.max(-16, Math.min(16, offset * step));
+  // Arch upward from the baseline so the fan needs no bottom padding.
+  const archPx = total >= 5 ? Math.min(26, Math.pow(Math.abs(offset) / Math.max(1, mid), 2) * 24) - 24 : 0;
+
+  let rippleLift = 0;
+  if (hoveredIndex !== null) {
+    const dist = Math.abs(index - hoveredIndex);
+    if (dist === 0) rippleLift = 10;
+    else if (dist === 1) rippleLift = 6;
+    else if (dist === 2) rippleLift = 2.5;
+  }
+
+  return {
+    "--fan-rotate": `${deg.toFixed(2)}deg`,
+    "--fan-y": `${(archPx - rippleLift).toFixed(2)}px`,
+  } as CSSProperties;
+}
+
+interface DragState {
+  mode: "add" | "remove";
+  startId: string;
+  dragged: boolean;
+  working: Set<string>;
 }
 
 /**
- * The player's own hand. Click/tap or Space toggles selection; Left/Right
- * arrows move focus between cards. Enter submits the selection (handled by
- * GameScreen).
+ * The player's own hand sitting directly on the felt. Sweeping the pointer
+ * creates a gentle ripple across neighboring cards; clicking selects/lifts a
+ * card; drag/swipe batch-toggles; double-click toggles a pair/tractor.
  */
-export function Hand({ cards, selected, onToggle, isTrump, revealedIds, rejected = null, disabled = false }: HandProps) {
+export function Hand({
+  cards,
+  selected,
+  onToggle,
+  isTrump,
+  revealedIds,
+  rejected = null,
+  disabled = false,
+  onSetSelected,
+  getEffectiveSuit,
+  getGroupIds,
+  isLevel,
+  isKitty,
+  dimmedIds,
+  onQuickPlay,
+}: HandProps) {
+  const zhOnly = useChineseOnly();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dragRef = useRef<DragState | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const endDrag = () => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (drag.dragged) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+      dragRef.current = null;
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+  }, []);
+
+  const applyDragCard = (working: Set<string>, cardId: string, mode: "add" | "remove") => {
+    const has = working.has(cardId);
+    if (mode === "add" && !has) {
+      working.add(cardId);
+      sfx.select();
+      if (!onSetSelected) onToggle(cardId);
+    } else if (mode === "remove" && has) {
+      working.delete(cardId);
+      sfx.select();
+      if (!onSetSelected) onToggle(cardId);
+    }
+  };
+
+  const onPointerDown = (event: React.PointerEvent, cardId: string) => {
+    if (disabled || event.button !== 0 || event.pointerType === "touch") return;
+    suppressClickRef.current = false;
+    dragRef.current = {
+      mode: selected.has(cardId) ? "remove" : "add",
+      startId: cardId,
+      dragged: false,
+      working: new Set(selected),
+    };
+  };
+
+  const onPointerEnter = (cardId: string, index: number) => {
+    setHoveredIndex(index);
+    const drag = dragRef.current;
+    if (!drag || disabled) return;
+    if (!drag.dragged && cardId === drag.startId) return;
+    if (!drag.dragged) {
+      drag.dragged = true;
+      suppressClickRef.current = true;
+      applyDragCard(drag.working, drag.startId, drag.mode);
+    }
+    applyDragCard(drag.working, cardId, drag.mode);
+    if (onSetSelected) onSetSelected(new Set(drag.working));
+  };
+
+  const onCardClick = (cardId: string) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    sfx.select();
+    onToggle(cardId);
+  };
+
+  const onDoubleClick = (card: Card) => {
+    if (disabled || !getGroupIds) return;
+    const group = getGroupIds(card);
+    if (group.length <= 1) return;
+    sfx.select();
+    const allSelected = group.every((id) => selected.has(id));
+    if (onSetSelected) {
+      const next = new Set(selected);
+      for (const id of group) {
+        if (allSelected) next.delete(id);
+        else next.add(id);
+      }
+      onSetSelected(next);
+    } else {
+      for (const id of group) {
+        if (allSelected ? selected.has(id) : !selected.has(id)) onToggle(id);
+      }
+    }
+  };
+
+  const onContextMenu = (event: React.MouseEvent) => {
+    if (onQuickPlay && !disabled && selected.size > 0) {
+      event.preventDefault();
+      onQuickPlay();
+    }
+  };
 
   const onKeyDown = (event: React.KeyboardEvent, index: number) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -31,12 +205,32 @@ export function Hand({ cards, selected, onToggle, isTrump, revealedIds, rejected
     }
   };
 
+  const cardOverlap = overlapMarginClass(cards.length);
+
   return (
-    <div className="hand-scroll w-full overflow-x-auto overflow-y-visible pb-2 pt-6" data-testid="hand">
-      <div className="mx-auto flex w-max items-end px-4" role="group" aria-label="Your hand">
+    <div
+      className="hand-scroll w-full overflow-x-auto overflow-y-visible pt-8 sm:overflow-x-visible sm:pb-3 sm:pt-7"
+      style={{ touchAction: "pan-x" }}
+      data-testid="hand"
+      onContextMenu={onContextMenu}
+    >
+      <div
+        className="mx-auto flex w-max items-end px-4"
+        role="group"
+        aria-label="Your hand"
+        onPointerLeave={() => setHoveredIndex(null)}
+      >
         {cards.map((card, index) => {
           const isSelected = selected.has(card.id);
           const isRejected = rejected?.ids.has(card.id) ?? false;
+          const prev = index > 0 ? cards[index - 1] : undefined;
+          const suitBreak = prev !== undefined && getEffectiveSuit !== undefined && getEffectiveSuit(prev) !== getEffectiveSuit(card);
+          const marginClass = index === 0 ? "ml-0" : suitBreak ? "ml-2 sm:ml-3" : cardOverlap;
+          const poseClass = isSelected
+            ? "-translate-y-7 rotate-0 drop-shadow-[0_0_12px_rgba(252,211,77,0.75)]"
+            : reducedMotion
+              ? "hover:-translate-y-1.5"
+              : "sm:[rotate:var(--fan-rotate,0deg)] sm:[translate:0_var(--fan-y,0px)] motion-reduce:sm:rotate-0";
           return (
             <button
               key={card.id}
@@ -46,16 +240,28 @@ export function Hand({ cards, selected, onToggle, isTrump, revealedIds, rejected
               type="button"
               data-card-id={card.id}
               aria-pressed={isSelected}
-              aria-label={`${cardText(card)}${isSelected ? ", selected" : ""}`}
+              aria-label={`${cardText(card, zhOnly)}${isSelected ? (zhOnly ? ", 已选" : ", selected") : ""}`}
               disabled={disabled}
-              onClick={() => onToggle(card.id)}
+              style={isSelected ? undefined : fanCardStyle(index, cards.length, hoveredIndex, reducedMotion)}
+              onPointerDown={(e) => onPointerDown(e, card.id)}
+              onPointerEnter={() => onPointerEnter(card.id, index)}
+              onClick={() => onCardClick(card.id)}
+              onDoubleClick={() => onDoubleClick(card)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`card-enter relative -ml-7 first:ml-0 rounded-lg transition-transform duration-150 focus-visible:z-20 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300 sm:-ml-8 ${
-                isSelected ? "-translate-y-5" : "hover:-translate-y-1.5"
-              } ${disabled ? "cursor-default" : "cursor-pointer"}`}
+              className={`card-enter relative ${marginClass} origin-bottom rounded-lg transition-[transform,translate,rotate] duration-150 ease-out motion-reduce:transition-none focus-visible:z-20 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300 ${poseClass} ${
+                disabled ? "cursor-default" : "cursor-pointer"
+              }`}
             >
               <span key={isRejected ? `reject-${rejected?.nonce}` : "card"} className={isRejected ? "card-reject" : "block"} data-rejected={isRejected || undefined}>
-                <PlayingCard card={card} size="lg" trumpMark={isTrump(card)} highlight={revealedIds.has(card.id) ? "level" : null} />
+                <PlayingCard
+                  card={card}
+                  size="lg"
+                  trumpMark={isTrump(card)}
+                  isLevel={isLevel ? isLevel(card) : false}
+                  isKitty={isKitty ? isKitty(card) : false}
+                  highlight={revealedIds.has(card.id) ? "level" : null}
+                  dimmed={dimmedIds?.has(card.id) ?? false}
+                />
               </span>
             </button>
           );

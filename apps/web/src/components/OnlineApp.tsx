@@ -57,6 +57,9 @@ export function OnlineApp({ session, onPlayLocal }: { session: OnlineSession; on
   return (
     <GameScreen
       client={session.gameClient}
+      onToggleHistoryEnabled={
+        lobby.seats[lobby.you]?.isHost === true ? (allow) => void session.setHistory(allow) : undefined
+      }
       headerExtra={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-black/30 px-4 py-1 text-xs text-white/85">
           <span>

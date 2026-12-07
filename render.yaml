@@ -1,0 +1,11 @@
+# Render Blueprint: one Node web service serving the API, Socket.IO and the built web client.
+services:
+  - type: web
+    name: sheng-ji
+    runtime: node
+    plan: free
+    # --prod=false keeps devDependencies (vite, typescript, esbuild) even if NODE_ENV=production is set.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /health
+    # Node 22 comes from .node-version at the repo root.

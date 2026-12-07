@@ -9,31 +9,76 @@ import {
   type Suit,
   type Team,
 } from "@shengji/game-engine";
+import type { TableMeta } from "@shengji/shared";
 
-export function seatName(seat: Seat): string {
-  return SEAT_NAMES[seat];
+export const SEAT_NAME_ZH: Record<Seat, string> = {
+  0: "北",
+  1: "西",
+  2: "南",
+  3: "东",
+};
+
+export const SUIT_NAME_ZH: Record<Suit, string> = {
+  clubs: "梅花",
+  diamonds: "方块",
+  hearts: "红桃",
+  spades: "黑桃",
+};
+
+export const TEAM_NAME_ZH: Record<Team, string> = {
+  A: "甲队",
+  B: "乙队",
+};
+
+export function seatName(seat: Seat, zhOnly = false): string {
+  return zhOnly ? SEAT_NAME_ZH[seat] : SEAT_NAMES[seat];
 }
 
-export function teamLabel(team: Team): string {
+/**
+ * Formats a player's display name, translating default English seat/bot names
+ * when `zhOnly` is active while preserving custom player names.
+ */
+export function playerDisplayName(meta: TableMeta | undefined, seat: Seat, zhOnly = false): string {
+  const seatInfo = meta?.seats[seat];
+  const raw = seatInfo?.name;
+  if (!zhOnly) return raw ?? SEAT_NAMES[seat];
+  if (!raw || raw === SEAT_NAMES[seat]) return SEAT_NAME_ZH[seat];
+  if (raw === `Bot ${SEAT_NAMES[seat]}` || raw === `${SEAT_NAMES[seat]} (bot)`) {
+    return `${SEAT_NAME_ZH[seat]} (电脑)`;
+  }
+  if (raw === `Player ${SEAT_NAMES[seat]}`) return `玩家 ${SEAT_NAME_ZH[seat]}`;
+  if (raw === "You") return "你";
+  return raw;
+}
+
+export function teamLabel(team: Team, zhOnly = false): string {
   const [a, b] = seatsOfTeam(team);
+  if (zhOnly) return `${TEAM_NAME_ZH[team]} (${SEAT_NAME_ZH[a]}+${SEAT_NAME_ZH[b]})`;
   return `Team ${team} (${SEAT_NAMES[a][0]}+${SEAT_NAMES[b][0]})`;
 }
 
-export function suitLabel(suit: Suit): string {
-  return `${SUIT_SYMBOL[suit]} ${SUIT_NAME[suit]}`;
+export function suitLabel(suit: Suit, zhOnly = false): string {
+  return `${SUIT_SYMBOL[suit]} ${zhOnly ? SUIT_NAME_ZH[suit] : SUIT_NAME[suit]}`;
+}
+
+export function suitName(suit: Suit, zhOnly = false): string {
+  return zhOnly ? SUIT_NAME_ZH[suit] : SUIT_NAME[suit];
 }
 
 export function isRedSuit(suit: Suit): boolean {
   return suit === "hearts" || suit === "diamonds";
 }
 
-export function cardText(card: Card): string {
-  if (card.kind === "joker") return card.joker === "big" ? "Big Joker" : "Small Joker";
+export function cardText(card: Card, zhOnly = false): string {
+  if (card.kind === "joker") {
+    if (zhOnly) return card.joker === "big" ? "大王" : "小王";
+    return card.joker === "big" ? "Big Joker" : "Small Joker";
+  }
   return `${card.rank}${SUIT_SYMBOL[card.suit]}`;
 }
 
-export function cardsText(cards: readonly Card[]): string {
-  return cards.map(cardText).join(" ");
+export function cardsText(cards: readonly Card[], zhOnly = false): string {
+  return cards.map((c) => cardText(c, zhOnly)).join(" ");
 }
 
 export const PHASE_LABEL: Record<GamePhase, string> = {
@@ -44,6 +89,16 @@ export const PHASE_LABEL: Record<GamePhase, string> = {
   PLAYING: "Playing",
   ROUND_SCORING: "Round over",
   MATCH_COMPLETE: "Match over",
+};
+
+export const PHASE_LABEL_ZH: Record<GamePhase, string> = {
+  DEALING_AND_DECLARING: "发牌 · 亮主",
+  KITTY_TRUMP_REVEAL: "翻底牌",
+  TRUMP_FINALIZATION: "反主窗口",
+  DEALER_BURY: "扣底",
+  PLAYING: "出牌中",
+  ROUND_SCORING: "本局结束",
+  MATCH_COMPLETE: "全胜结束",
 };
 
 /** 抢庄: first round, nobody has declared yet, so there is no dealer or defending team yet. */

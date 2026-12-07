@@ -7,7 +7,7 @@ import type { Rng } from "@shengji/game-engine";
 import type { TableTiming } from "@shengji/shared";
 import { cryptoRng, generateToken } from "./cryptoRng.js";
 import { RoomManager } from "./roomManager.js";
-import { attachSocketHandlers, broadcastGame, broadcastLobby, type IoServer } from "./socketServer.js";
+import { attachSocketHandlers, broadcastGame, broadcastLobby, broadcastReaction, type IoServer } from "./socketServer.js";
 
 export interface ServerOptions {
   port: number;
@@ -33,7 +33,8 @@ export interface RunningServer {
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const fastify = Fastify({ logger: options.logger ?? false });
+  // trustProxy: behind Render/other reverse proxies, take client IP and protocol from X-Forwarded-*.
+  const fastify = Fastify({ logger: options.logger ?? false, trustProxy: true });
   const log = (message: string, error?: unknown) => fastify.log.error({ err: error }, message);
 
   let io: IoServer | null = null;
@@ -46,6 +47,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     lobbyGraceMs: options.lobbyGraceMs,
     onLobbyChange: (room) => io && broadcastLobby(io, rooms, room),
     onGameUpdate: (room, update) => io && broadcastGame(io, rooms, room, update),
+    onReaction: (room, reaction) => io && broadcastReaction(io, rooms, room, reaction),
     onReplaced: (connectionId) => io?.to(connectionId).emit("session:replaced"),
   });
 

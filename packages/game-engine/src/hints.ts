@@ -32,16 +32,19 @@ function fillTo(chosen: Card[], pool: readonly Card[], n: number): Card[] {
 export interface FollowOptions {
   /** When void in a non-trump led suit, ruff with a full-structure trump play if possible. */
   preferRuff?: boolean;
+  /** Fill free slots with point cards first (feeding a partner who is winning). */
+  preferPoints?: boolean;
 }
 
 /** Builds a legal follow for `hand` against `lead`. */
 export function suggestFollow(hand: readonly Card[], lead: LeadAnalysis, ctx: TrumpContext, rules: RuleSet, options: FollowOptions = {}): Card[] {
   const n = lead.cards.length;
+  const order = (cards: readonly Card[]): Card[] => {
+    const sorted = sortByDiscardPreference(cards, ctx);
+    return options.preferPoints ? sorted.sort((a, b) => pointValue(b) - pointValue(a)) : sorted;
+  };
   const inSuit = hand.filter((c) => getEffectiveSuit(c, ctx) === lead.suit);
-  const others = sortByDiscardPreference(
-    hand.filter((c) => getEffectiveSuit(c, ctx) !== lead.suit),
-    ctx,
-  );
+  const others = order(hand.filter((c) => getEffectiveSuit(c, ctx) !== lead.suit));
   if (inSuit.length <= n) {
     if (inSuit.length === 0 && options.preferRuff && lead.suit !== "trump") {
       const trumps = hand.filter((c) => getEffectiveSuit(c, ctx) === "trump");
@@ -53,7 +56,7 @@ export function suggestFollow(hand: readonly Card[], lead: LeadAnalysis, ctx: Tr
     return fillTo(inSuit, others, n);
   }
   const structured = selectStructuredCards(inSuit, lead.shape, ctx, rules);
-  return fillTo(structured, sortByDiscardPreference(inSuit, ctx), n);
+  return fillTo(structured, order(inSuit), n);
 }
 
 /** Candidate leads by structure: every tractor, pair and single the hand can lead. */

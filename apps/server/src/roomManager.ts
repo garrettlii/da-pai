@@ -15,11 +15,13 @@ import {
   generateRoomCode,
   normalizeDisplayName,
   normalizeRoomCode,
+  parseReactionEmoji,
   parseTableIntent,
   TUTORIAL_BOT_SEATS,
   TUTORIAL_SEAT,
   TUTORIAL_TIMING,
   tutorialDeck,
+  type EmojiReaction,
   type ErrorInfo,
   type JoinResponse,
   type LobbyState,
@@ -43,6 +45,7 @@ export interface RoomPlayer {
 export interface Room {
   code: string;
   deckMode: DeckMode;
+  allowHistory: boolean;
   players: (RoomPlayer | null)[];
   hostSeat: Seat | null;
   table: GameTable | null;
@@ -67,6 +70,7 @@ export interface RoomManagerDeps {
   lobbyGraceMs?: number;
   onLobbyChange: (room: Room) => void;
   onGameUpdate: (room: Room, update: TableUpdate) => void;
+  onReaction?: (room: Room, reaction: EmojiReaction) => void;
   /** A newer connection reclaimed this connection's seat with the same token. */
   onReplaced?: (connectionId: string) => void;
 }
@@ -87,6 +91,7 @@ export class RoomManager {
   private readonly now: () => number;
   private readonly idleTimeoutMs: number;
   private readonly lobbyGraceMs: number;
+  private reactionSeq = 0;
 
   constructor(private readonly deps: RoomManagerDeps) {
     this.now = deps.now ?? Date.now;
@@ -119,6 +124,7 @@ export class RoomManager {
     const room: Room = {
       code,
       deckMode: "two-deck",
+      allowHistory: true,
       players: [null, null, null, null],
       hostSeat: 0,
       table: null,
@@ -140,6 +146,7 @@ export class RoomManager {
     const room: Room = {
       code,
       deckMode: "one-deck",
+      allowHistory: true,
       players: [null, null, null, null],
       hostSeat: TUTORIAL_SEAT,
       table: null,
@@ -240,6 +247,19 @@ export class RoomManager {
     return { ok: true };
   }
 
+  setHistory(connectionId: string, rawAllow: unknown): SubmitResult {
+    const found = this.lookup(connectionId);
+    if (!found) return fail("NOT_SEATED", "You are not in a room.");
+    const { room, player } = found;
+    if (room.hostSeat !== player.seat) return fail("NOT_HOST", "Only the host can toggle move history.");
+    if (typeof rawAllow !== "boolean") return fail("INVALID_REQUEST", "Invalid history setting.");
+    room.allowHistory = rawAllow;
+    this.touch(room);
+    this.deps.onLobbyChange(room);
+    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
+    return { ok: true };
+  }
+
   start(connectionId: string): SubmitResult {
     const found = this.lookup(connectionId);
     if (!found) return fail("NOT_SEATED", "You are not in a room.");
@@ -275,6 +295,7 @@ export class RoomManager {
     room.unsubscribe = table.subscribe((update) => {
       room.lastActivity = this.now();
       this.deps.onGameUpdate(room, update);
+      if (update.taunt) this.deps.onReaction?.(room, { id: ++this.reactionSeq, ...update.taunt });
     });
     this.deps.onLobbyChange(room);
     this.deps.onGameUpdate(room, { state: table.getState(), events: [] });
@@ -312,12 +333,27 @@ export class RoomManager {
     return room.table.submit(player.seat, intent, revision);
   }
 
+  /** Broadcasts a quick table emoji reaction from a seated player. */
+  react(connectionId: string, rawEmoji: unknown): SubmitResult {
+    const found = this.lookup(connectionId);
+    if (!found) return fail("NOT_SEATED", "You are not in a room.");
+    const { room, player } = found;
+    if (!room.table) return fail("GAME_NOT_STARTED", "The match has not started.");
+    const emoji = parseReactionEmoji(rawEmoji);
+    if (!emoji) return fail("INVALID_REQUEST", "Unknown reaction.");
+    player.lastSeen = this.now();
+    this.touch(room);
+    this.deps.onReaction?.(room, { id: ++this.reactionSeq, seat: player.seat, emoji });
+    return { ok: true };
+  }
+
   lobbyFor(room: Room, you: Seat): LobbyState {
     return {
       code: room.code,
       deckMode: room.deckMode,
       seats: this.seatInfos(room),
       started: room.table !== null,
+      allowHistory: room.allowHistory,
       you,
       debug: this.debug,
       tutorial: room.tutorial,
@@ -325,7 +361,11 @@ export class RoomManager {
   }
 
   metaFor(room: Room): TableMeta {
-    return { seats: this.seatInfos(room), readyForNextRound: room.table?.getReadySeats() ?? [] };
+    return {
+      seats: this.seatInfos(room),
+      readyForNextRound: room.table?.getReadySeats() ?? [],
+      allowHistory: room.allowHistory,
+    };
   }
 
   /** Connected human players with their connection ids. */

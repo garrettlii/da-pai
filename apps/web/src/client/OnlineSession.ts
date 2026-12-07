@@ -12,9 +12,11 @@ import { io, type Socket } from "socket.io-client";
 import type { DeckMode } from "@shengji/game-engine";
 import type {
   ClientToServerEvents,
+  EmojiReaction,
   GameUpdate,
   JoinResponse,
   LobbyState,
+  ReactionEmoji,
   ServerToClientEvents,
   SubmitResult,
   TableIntent,
@@ -74,6 +76,7 @@ export class OnlineSession {
   private readonly socket: ClientSocket;
   private state: SessionState;
   private readonly listeners = new Set<() => void>();
+  private readonly reactionListeners = new Set<(reaction: EmojiReaction) => void>();
   private sequence = 0;
   private stored: StoredSession | null;
   readonly gameClient: GameClient;
@@ -97,6 +100,9 @@ export class OnlineSession {
     });
     this.socket.on("game:update", (update: GameUpdate) => {
       this.patch({ snapshot: { ...update, sequence: ++this.sequence } });
+    });
+    this.socket.on("game:reaction", (reaction: EmojiReaction) => {
+      for (const listener of this.reactionListeners) listener(reaction);
     });
 
     this.gameClient = this.createGameClient();
@@ -136,6 +142,10 @@ export class OnlineSession {
     return this.ack<SubmitResult>("room:setMode", { deckMode });
   }
 
+  setHistory(allowHistory: boolean): Promise<SubmitResult> {
+    return this.ack<SubmitResult>("room:setHistory", { allowHistory });
+  }
+
   start(): Promise<SubmitResult> {
     return this.ack<SubmitResult>("room:start");
   }
@@ -166,6 +176,7 @@ export class OnlineSession {
     this.socket.io.removeAllListeners();
     this.socket.disconnect();
     this.listeners.clear();
+    this.reactionListeners.clear();
   }
 
   // ---------------------------------------------------------------------
@@ -180,7 +191,13 @@ export class OnlineSession {
       // Keep the token; the next reconnect will retry.
       this.patch({ resuming: false });
     } else {
-      this.forget(`Could not rejoin room ${this.stored?.code ?? ""}: ${response.error.message}`);
+      const code = this.stored?.code ?? "";
+      // Rooms live in server memory: an idle timeout or a server restart (e.g. a free host waking from sleep) drops them.
+      this.forget(
+        response.error.code === "INVALID_TOKEN"
+          ? `Room ${code} has ended — it timed out or the server restarted. Create or join a new room.`
+          : `Could not rejoin room ${code}: ${response.error.message}`,
+      );
     }
   }
 
@@ -214,6 +231,11 @@ export class OnlineSession {
       send: (intent: TableIntent) => {
         const revision = this.state.snapshot?.view.revision ?? 0;
         return this.ack<SubmitResult>("game:intent", { intent, revision });
+      },
+      sendReaction: (emoji: ReactionEmoji) => this.ack<SubmitResult>("game:react", { emoji }),
+      subscribeReactions: (listener: (reaction: EmojiReaction) => void) => {
+        this.reactionListeners.add(listener);
+        return () => this.reactionListeners.delete(listener);
       },
       dispose: () => {},
     };

@@ -1,5 +1,5 @@
 import type { GameEvent, PlayerGameView } from "@shengji/game-engine";
-import type { SubmitResult, TableIntent, TableMeta } from "@shengji/shared";
+import type { EmojiReaction, ReactionEmoji, SubmitResult, TableIntent, TableMeta } from "@shengji/shared";
 
 /** Everything the UI renders: the player's private projection plus table info. */
 export interface ClientSnapshot {
@@ -20,5 +20,7 @@ export interface GameClient {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ClientSnapshot | null;
   send(intent: TableIntent): Promise<SubmitResult>;
+  sendReaction?(emoji: ReactionEmoji): Promise<SubmitResult>;
+  subscribeReactions?(listener: (reaction: EmojiReaction) => void): () => void;
   dispose(): void;
 }

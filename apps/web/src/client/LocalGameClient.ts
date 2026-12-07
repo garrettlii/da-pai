@@ -4,7 +4,7 @@
  * offered in production builds.
  */
 import { createSeededRng, SEAT_NAMES, SEATS, type Card, type DeckMode, type GameState, type Seat } from "@shengji/game-engine";
-import { GameTable, type SubmitResult, type TableIntent, type TableMeta, type TableTiming } from "@shengji/shared";
+import { GameTable, type EmojiReaction, type ReactionEmoji, type SubmitResult, type TableIntent, type TableMeta, type TableTiming } from "@shengji/shared";
 import type { ClientSnapshot, GameClient } from "./types";
 
 export interface LocalGameOptions {
@@ -25,6 +25,8 @@ export class LocalGameClient implements GameClient {
   private snapshot: ClientSnapshot | null = null;
   private sequence = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly reactionListeners = new Set<(reaction: EmojiReaction) => void>();
+  private reactionSeq = 0;
   private readonly botSeats: Set<Seat>;
 
   constructor(readonly options: LocalGameOptions) {
@@ -40,7 +42,10 @@ export class LocalGameClient implements GameClient {
       initialDeck: options.initialDeck,
       firstDealer: options.firstDealer,
     });
-    this.table.subscribe(({ events }) => this.refresh(events));
+    this.table.subscribe(({ events, taunt }) => {
+      this.refresh(events);
+      if (taunt) this.broadcastReaction(taunt.seat, taunt.emoji);
+    });
     this.refresh([]);
     this.table.start();
   }
@@ -63,9 +68,25 @@ export class LocalGameClient implements GameClient {
     return this.table.submit(this.controlledSeat, intent, revision);
   }
 
+  async sendReaction(emoji: ReactionEmoji): Promise<SubmitResult> {
+    this.broadcastReaction(this.controlledSeat, emoji);
+    return { ok: true };
+  }
+
+  private broadcastReaction(seat: Seat, emoji: ReactionEmoji): void {
+    const reaction: EmojiReaction = { id: ++this.reactionSeq, seat, emoji };
+    for (const listener of this.reactionListeners) listener(reaction);
+  }
+
+  subscribeReactions(listener: (reaction: EmojiReaction) => void): () => void {
+    this.reactionListeners.add(listener);
+    return () => this.reactionListeners.delete(listener);
+  }
+
   dispose(): void {
     this.table.destroy();
     this.listeners.clear();
+    this.reactionListeners.clear();
   }
 
   // ---- dev controls -----------------------------------------------------
@@ -100,6 +121,7 @@ export class LocalGameClient implements GameClient {
         isHost: seat === this.controlledSeat,
       })),
       readyForNextRound: this.table.getReadySeats(),
+      allowHistory: true,
     };
   }
 
