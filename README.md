@@ -1,4 +1,4 @@
-# 升级 Sheng Ji — four-player web game
+# [升级 Sheng Ji — four-player web game](https://sheng-ji.onrender.com/)
 
 A real-time, four-player 升级 / Sheng Ji ("Tractor"-family) card game for the
 browser, with **1-deck** and **2-deck** modes and a specific set of house rules.
