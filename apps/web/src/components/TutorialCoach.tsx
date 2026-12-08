@@ -3,23 +3,27 @@ import { chooseBotCommand, createSeededRng, type PlayerGameView, type Seat } fro
 import type { TableMeta } from "@shengji/shared";
 import { seatName } from "../ui/labels";
 import { tutorialTip } from "../ui/tutorial";
+import { CoachFace } from "./Avatar";
 
 export interface TutorialCoachProps {
   view: PlayerGameView;
   meta: TableMeta;
   /** Select these cards in the hand (the player still decides whether to play them). */
   onSuggest: (cardIds: string[]) => void;
-  /** A strip under the header (narrow screens) or a sidebar panel (wide screens). */
-  layout: "strip" | "panel";
+  /** Where the speech bubble opens relative to the coach's face. */
+  bubbleSide: "right" | "below";
 }
 
-/** Tutorial coaching: what is going on, what to do next, and an optional suggested move. */
-export function TutorialCoach({ view, meta, onSuggest, layout }: TutorialCoachProps) {
-  const [hidden, setHidden] = useState(false);
+/** Tutorial coaching: a face in the corner that speaks in a bubble; click the face to show or hide it. */
+export function TutorialCoach({ view, meta, onSuggest, bubbleSide }: TutorialCoachProps) {
+  const [open, setOpen] = useState(true);
+  // Tip title seen when the bubble was closed; a different one means there is unread advice.
+  const [seenTitle, setSeenTitle] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState(0);
   const nameOf = (seat: Seat) => meta.seats[seat]?.name ?? seatName(seat);
   const tip = tutorialTip(view, nameOf);
   const title = /[.!?]$/.test(tip.title) ? tip.title : `${tip.title}.`;
+  const unread = !open && seenTitle !== title;
   const canSuggest =
     (view.phase === "PLAYING" && view.turn === view.seat && view.currentTrick !== null) || (view.phase === "DEALER_BURY" && view.dealer === view.seat);
 
@@ -29,71 +33,67 @@ export function TutorialCoach({ view, meta, onSuggest, layout }: TutorialCoachPr
     setSuggestions((n) => n + 1);
     if (command?.type === "PLAY_CARDS" || command?.type === "BURY_CARDS") onSuggest(command.cardIds);
   };
+  const close = () => {
+    setSeenTitle(title);
+    setOpen(false);
+  };
 
-  const badge = <span className="mt-0.5 shrink-0 rounded bg-sky-300 px-1.5 text-xs font-bold uppercase tracking-wide text-sky-950">Coach</span>;
-  const hideButton = (
-    <button type="button" className="btn-xs" onClick={() => setHidden(true)}>
-      Hide tips
-    </button>
-  );
-  const suggestButton = canSuggest && (
-    <button
-      type="button"
-      className="btn-xs bg-sky-300/90 text-sky-950 hover:bg-sky-200"
-      onClick={(event) => {
-        event.currentTarget.blur(); // so Enter plays the suggestion instead of pressing this again
-        suggest();
-      }}
-      data-testid="coach-suggest"
-    >
-      Suggest a move
-    </button>
-  );
-
-  if (hidden) {
-    return (
-      <div className={layout === "strip" ? "flex justify-end bg-sky-950/60 px-4 py-1 text-xs" : "rounded-xl bg-sky-950/60 px-3 py-2 text-xs"}>
-        <button type="button" className="underline" onClick={() => setHidden(false)} data-testid="coach-show">
-          Show tutorial tips
-        </button>
-      </div>
-    );
-  }
-
-  if (layout === "panel") {
-    return (
-      <section className="space-y-2 rounded-xl bg-sky-950/70 p-3 text-sm text-white" aria-label="Tutorial coach" data-testid="coach">
-        <div className="flex items-center justify-between">
-          {badge}
-          {hideButton}
-        </div>
-        <p>
-          <strong className="block" data-testid="coach-title">
-            {title}
-          </strong>
-          {tip.text}
-        </p>
-        {tip.tip && <p className="text-sky-100/80">{tip.tip}</p>}
-        {suggestButton}
-      </section>
-    );
-  }
-
+  const right = bubbleSide === "right";
   return (
-    <section className="flex flex-col gap-1 bg-sky-950/70 px-4 py-2 text-xs text-white sm:flex-row sm:items-start sm:gap-3 sm:text-sm" aria-label="Tutorial coach" data-testid="coach">
-      <div className="flex min-w-0 flex-1 items-start gap-2 sm:gap-3">
-        {badge}
-        <div className="max-h-24 min-w-0 flex-1 overflow-y-auto sm:max-h-28">
+    <div className="pointer-events-auto relative">
+      <button
+        type="button"
+        onClick={() => (open ? close() : setOpen(true))}
+        aria-expanded={open}
+        aria-label={open ? "Hide coach tips" : "Show coach tips"}
+        title={open ? "Hide tips" : "Coach tips"}
+        className="relative block h-10 w-10 rounded-full shadow-lg transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300 sm:h-12 sm:w-12"
+        data-testid="coach-avatar"
+      >
+        <CoachFace />
+        {unread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-emerald-950 bg-amber-300" aria-hidden />}
+      </button>
+
+      {open && (
+        <section
+          className={`callout-pop absolute z-40 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl bg-[#fffaf0] p-3 text-sm leading-snug text-slate-800 shadow-[0_12px_30px_rgba(0,0,0,0.45)] ${
+            right ? "left-full top-0 ml-3 origin-top-left" : "left-0 top-full mt-3 origin-top-left"
+          }`}
+          aria-label="Tutorial coach"
+          data-testid="coach"
+        >
+          {/* tail pointing at the coach's face */}
+          <span
+            className={`absolute h-3 w-3 rotate-45 bg-[#fffaf0] ${right ? "-left-1.5 top-4" : "-top-1.5 left-4"}`}
+            aria-hidden
+          />
           <p>
-            <strong data-testid="coach-title">{title}</strong> {tip.text}
+            <strong className="block text-slate-950" data-testid="coach-title">
+              {title}
+            </strong>
+            {tip.text}
           </p>
-          {tip.tip && <p className="text-sky-100/80">{tip.tip}</p>}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center justify-end gap-1">
-        {suggestButton}
-        {hideButton}
-      </div>
-    </section>
+          {tip.tip && <p className="mt-1.5 text-slate-600">{tip.tip}</p>}
+          <div className="mt-2.5 flex items-center justify-end gap-2">
+            <button type="button" className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-900/5 hover:text-slate-800" onClick={close}>
+              Hide tips
+            </button>
+            {canSuggest && (
+              <button
+                type="button"
+                className="rounded-full bg-emerald-800 px-3 py-1 text-xs font-bold text-[#fffaf0] shadow hover:bg-emerald-700"
+                onClick={(event) => {
+                  event.currentTarget.blur(); // so Enter plays the suggestion instead of pressing this again
+                  suggest();
+                }}
+                data-testid="coach-suggest"
+              >
+                Suggest a move
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

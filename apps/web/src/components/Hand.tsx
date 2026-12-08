@@ -45,20 +45,23 @@ function fanCardStyle(
   total: number,
   hoveredIndex: number | null,
   reducedMotion: boolean,
+  selected: boolean,
 ): CSSProperties | undefined {
-  if (reducedMotion || total <= 1) return undefined;
+  if (reducedMotion) return undefined;
+  if (total <= 1) return selected ? ({ "--fan-y": "-22px" } as CSSProperties) : undefined;
   const mid = (total - 1) / 2;
   const offset = index - mid;
   const step = Math.min(1.45, 28 / Math.max(1, total - 1));
   const deg = Math.max(-16, Math.min(16, offset * step));
   // Arch upward from the baseline so the fan needs no bottom padding.
-  const archPx = total >= 5 ? Math.min(26, Math.pow(Math.abs(offset) / Math.max(1, mid), 2) * 24) - 24 : 0;
+  const archPx = total >= 5 ? Math.min(18, Math.pow(Math.abs(offset) / Math.max(1, mid), 2) * 16) - 16 : 0;
 
-  let rippleLift = 0;
-  if (hoveredIndex !== null) {
+  // Selected cards sit clearly above the highest hover pose, so selecting never looks like sinking.
+  let rippleLift = selected ? 22 : 0;
+  if (!selected && hoveredIndex !== null) {
     const dist = Math.abs(index - hoveredIndex);
-    if (dist === 0) rippleLift = 10;
-    else if (dist === 1) rippleLift = 6;
+    if (dist === 0) rippleLift = 8;
+    else if (dist === 1) rippleLift = 5;
     else if (dist === 2) rippleLift = 2.5;
   }
 
@@ -209,13 +212,13 @@ export function Hand({
 
   return (
     <div
-      className="hand-scroll w-full overflow-x-auto overflow-y-visible pt-8 sm:overflow-x-visible sm:pb-3 sm:pt-7"
+      className="hand-scroll w-full overflow-x-auto overflow-y-visible pt-8 sm:overflow-x-visible sm:pb-3 sm:pt-10"
       style={{ touchAction: "pan-x" }}
       data-testid="hand"
       onContextMenu={onContextMenu}
     >
       <div
-        className="mx-auto flex w-max items-end px-4"
+        className="mx-auto flex min-h-24 w-max items-end px-4 sm:min-h-[clamp(6.5rem,8.7vw,9.2rem)]"
         role="group"
         aria-label="Your hand"
         onPointerLeave={() => setHoveredIndex(null)}
@@ -226,11 +229,12 @@ export function Hand({
           const prev = index > 0 ? cards[index - 1] : undefined;
           const suitBreak = prev !== undefined && getEffectiveSuit !== undefined && getEffectiveSuit(prev) !== getEffectiveSuit(card);
           const marginClass = index === 0 ? "ml-0" : suitBreak ? "ml-2 sm:ml-3" : cardOverlap;
-          const poseClass = isSelected
-            ? "-translate-y-7 rotate-0 drop-shadow-[0_0_12px_rgba(252,211,77,0.75)]"
-            : reducedMotion
-              ? "hover:-translate-y-1.5"
-              : "sm:[rotate:var(--fan-rotate,0deg)] sm:[translate:0_var(--fan-y,0px)] motion-reduce:sm:rotate-0";
+          // Phones and reduced motion have no fan: a plain lift. The fan (sm+) carries the lift in --fan-y.
+          const poseClass = reducedMotion
+            ? isSelected
+              ? "-translate-y-7"
+              : "hover:-translate-y-1.5"
+            : `${isSelected ? "max-sm:-translate-y-7" : ""} sm:[rotate:var(--fan-rotate,0deg)] sm:[translate:0_var(--fan-y,0px)]`;
           return (
             <button
               key={card.id}
@@ -242,17 +246,23 @@ export function Hand({
               aria-pressed={isSelected}
               aria-label={`${cardText(card, zhOnly)}${isSelected ? (zhOnly ? ", 已选" : ", selected") : ""}`}
               disabled={disabled}
-              style={isSelected ? undefined : fanCardStyle(index, cards.length, hoveredIndex, reducedMotion)}
+              style={fanCardStyle(index, cards.length, hoveredIndex, reducedMotion, isSelected)}
               onPointerDown={(e) => onPointerDown(e, card.id)}
               onPointerEnter={() => onPointerEnter(card.id, index)}
               onClick={() => onCardClick(card.id)}
               onDoubleClick={() => onDoubleClick(card)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`card-enter relative ${marginClass} origin-bottom rounded-lg transition-[transform,translate,rotate] duration-150 ease-out motion-reduce:transition-none focus-visible:z-20 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300 ${poseClass} ${
+              className={`card-enter relative ${marginClass} hover:z-40 origin-bottom rounded-lg transition-[transform,translate,rotate] duration-150 ease-out motion-reduce:transition-none focus-visible:z-20 focus-visible:outline focus-visible:outline-3 focus-visible:outline-sky-300 ${poseClass} ${
                 disabled ? "cursor-default" : "cursor-pointer"
               }`}
             >
-              <span key={isRejected ? `reject-${rejected?.nonce}` : "card"} className={isRejected ? "card-reject" : "block"} data-rejected={isRejected || undefined}>
+              <span
+                key={isRejected ? `reject-${rejected?.nonce}` : "card"}
+                className={`${isRejected ? "card-reject" : "block"} rounded-lg ${
+                  isSelected ? "ring-[3px] ring-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.7)]" : ""
+                }`}
+                data-rejected={isRejected || undefined}
+              >
                 <PlayingCard
                   card={card}
                   size="lg"

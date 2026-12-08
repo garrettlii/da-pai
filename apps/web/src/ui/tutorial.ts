@@ -68,7 +68,7 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
           ? {
               title: `You have a ${level} — grab the deal!`,
               text: `In the first round, the first player to show a ${level} takes the deal (抢庄): its suit becomes trump, they pick up the kitty and lead the first trick, and their team defends.`,
-              tip: `Click the “亮主 … · take the deal” button below to show your ${level}.`,
+              tip: `Be quick: click your ${level} in your hand, then press Declare (亮主) before a bot shows one.`,
             }
           : {
               title: "Dealing",
@@ -80,7 +80,7 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
         ? {
             title: `You can declare trump`,
             text: `Showing a ${level} makes its suit trump for this round. Pick a suit you hold plenty of — more trump means more control.`,
-            tip: "Use the 亮主 buttons below, or wait for more cards first (someone else may declare before you).",
+            tip: `Click a ${level} in your hand, then press Declare (亮主) — or wait for more cards first (someone else may declare before you).`,
           }
         : {
             title: "Dealing",
@@ -99,7 +99,7 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
         return {
           title: "Last call",
           text: `Nobody has shown a ${level}. If everyone passes, the cards are shuffled and redealt.`,
-          tip: holdsLevelCard ? `You hold a ${level} — declare it now to take the deal.` : "You have nothing to declare, so press Pass.",
+          tip: holdsLevelCard ? `You hold a ${level} — select it and press Declare now to take the deal.` : "You have nothing to declare, so press Pass.",
         };
       }
       return {

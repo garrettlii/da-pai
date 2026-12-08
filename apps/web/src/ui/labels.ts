@@ -2,7 +2,6 @@ import {
   SEAT_NAMES,
   SUIT_NAME,
   SUIT_SYMBOL,
-  seatsOfTeam,
   type Card,
   type GamePhase,
   type Seat,
@@ -49,12 +48,6 @@ export function playerDisplayName(meta: TableMeta | undefined, seat: Seat, zhOnl
   if (raw === `Player ${SEAT_NAMES[seat]}`) return `玩家 ${SEAT_NAME_ZH[seat]}`;
   if (raw === "You") return "你";
   return raw;
-}
-
-export function teamLabel(team: Team, zhOnly = false): string {
-  const [a, b] = seatsOfTeam(team);
-  if (zhOnly) return `${TEAM_NAME_ZH[team]} (${SEAT_NAME_ZH[a]}+${SEAT_NAME_ZH[b]})`;
-  return `Team ${team} (${SEAT_NAMES[a][0]}+${SEAT_NAMES[b][0]})`;
 }
 
 export function suitLabel(suit: Suit, zhOnly = false): string {

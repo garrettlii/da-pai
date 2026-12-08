@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseReactionEmoji, parseTableIntent } from "../src/index.js";
+import { parseAvatar, parseReactionEmoji, parseTableIntent } from "../src/index.js";
 
 describe("parseTableIntent (untrusted client input)", () => {
   it("accepts player intents and strips unknown fields such as a spoofed seat", () => {
@@ -33,5 +33,19 @@ describe("parseReactionEmoji", () => {
     expect(parseReactionEmoji("clap")).toBeNull();
     expect(parseReactionEmoji(123)).toBeNull();
     expect(parseReactionEmoji(null)).toBeNull();
+  });
+});
+
+describe("parseAvatar (untrusted client input)", () => {
+  it("keeps in-range integer features and drops extra fields", () => {
+    expect(parseAvatar({ face: 0, skin: 5, hair: 3, shirt: 7, x: 1 })).toEqual({ face: 0, skin: 5, hair: 3, shirt: 7 });
+  });
+  it("rejects missing, out-of-range, fractional or non-numeric features", () => {
+    expect(parseAvatar(null)).toBeNull();
+    expect(parseAvatar({ face: 0, skin: 0, hair: 0 })).toBeNull();
+    expect(parseAvatar({ face: 6, skin: 0, hair: 0, shirt: 0 })).toBeNull();
+    expect(parseAvatar({ face: -1, skin: 0, hair: 0, shirt: 0 })).toBeNull();
+    expect(parseAvatar({ face: 1.5, skin: 0, hair: 0, shirt: 0 })).toBeNull();
+    expect(parseAvatar({ face: "1", skin: 0, hair: 0, shirt: 0 })).toBeNull();
   });
 });

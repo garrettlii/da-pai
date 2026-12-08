@@ -8,16 +8,19 @@ html,
 body,
 #root {
   height: 100%;
+  /* The app is a fixed viewport: no page scroll or rubber-band bounce. */
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
   margin: 0;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
-  background-color: #093d26;
+  background-color: #062616;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse at center, transparent 42%, rgba(3, 18, 11, 0.55) 100%),
-    radial-gradient(ellipse at 50% 42%, #1a7a50 0%, #0e5837 56%, #073621 100%);
+    radial-gradient(ellipse at center, transparent 40%, rgba(1, 10, 6, 0.7) 100%),
+    radial-gradient(ellipse at 50% 45%, #0f4a31 0%, #0a3623 55%, #05200f 100%);
   color: white;
 }
 
@@ -202,30 +205,45 @@ body {
 }
 
 .felt-perspective {
-  perspective: 1100px;
+  perspective: 900px;
 }
 
 .felt-plane {
-  border: 1.5px solid rgba(253, 230, 138, 0.18);
+  /* A real table: walnut rail (border-box layer) around lamp-lit felt (padding-box layer). */
+  --felt-shadow:
+    inset 0 0 26px rgba(0, 0, 0, 0.5),
+    0 8px 0 #241309,
+    var(--felt-turn, 0 0 0 transparent),
+    0 16px 20px rgba(0, 0, 0, 0.55);
+  border: 8px solid transparent;
   border-radius: 9999px;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(52, 211, 153, 0.12) 0%, rgba(15, 95, 59, 0.16) 60%, rgba(4, 30, 18, 0.34) 100%);
-  box-shadow:
-    inset 0 2px 18px rgba(255, 255, 255, 0.06),
-    inset 0 -10px 26px rgba(2, 20, 12, 0.42);
+    radial-gradient(ellipse 55% 50% at 50% 40%, rgba(255, 236, 170, 0.16), transparent 72%) padding-box,
+    radial-gradient(ellipse at 50% 45%, #1e9560 0%, #167d4f 45%, #0f6039 80%, #0b4a2c 100%) padding-box,
+    linear-gradient(180deg, #a06a3c 0%, #6b4020 30%, #4a2a13 70%, #2f1a0b 100%) border-box;
+  box-shadow: var(--felt-shadow);
   transform: none;
+  transition: box-shadow 400ms ease;
+}
+
+/* Your turn: the rail is lit red from underneath. */
+.felt-myturn {
+  --felt-turn: 0 12px 34px 4px rgba(239, 68, 68, 0.55);
 }
 
 @media (min-width: 640px) {
   .felt-plane {
-    border-radius: 9999px;
-    background:
-      radial-gradient(ellipse at 50% 42%, rgba(52, 211, 153, 0.14) 0%, rgba(15, 95, 59, 0.18) 58%, rgba(3, 26, 15, 0.38) 100%);
-    box-shadow:
-      inset 0 2px 24px rgba(255, 255, 255, 0.07),
-      inset 0 -16px 36px rgba(2, 20, 12, 0.48);
-    transform: rotateX(11deg);
-    transform-origin: center 58%;
+    --felt-shadow:
+      inset 0 0 40px rgba(0, 0, 0, 0.55),
+      inset 0 2px 0 rgba(255, 220, 160, 0.12),
+      0 14px 0 #241309,
+      0 15px 0 #120904,
+      var(--felt-turn, 0 0 0 transparent),
+      0 26px 28px rgba(0, 0, 0, 0.6);
+    border-width: 16px;
+    /* Hinged at the near edge: the far side recedes, nothing grows past the cell. */
+    transform: rotateX(26deg);
+    transform-origin: center 100%;
   }
 }
 
@@ -549,17 +567,14 @@ body {
 }
 
 @keyframes felt-flash-win {
-  0% {
-    box-shadow: inset 0 0 0 rgba(252, 211, 77, 0);
-  }
   30% {
-    box-shadow: inset 0 0 70px rgba(252, 211, 77, 0.45);
+    box-shadow: var(--felt-shadow), inset 0 0 90px rgba(252, 211, 77, 0.5);
   }
 }
 
 @keyframes felt-flash-lose {
   30% {
-    box-shadow: inset 0 0 60px rgba(244, 63, 94, 0.28);
+    box-shadow: var(--felt-shadow), inset 0 0 80px rgba(244, 63, 94, 0.32);
   }
 }
 
@@ -633,4 +648,52 @@ body {
   .card-reject {
     animation: card-gray 1000ms ease-in;
   }
+}
+
+/* Avatar editor sliders: felt track, gold thumb (matches the coach's ring). */
+.avatar-range {
+  appearance: none;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+.avatar-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.avatar-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.avatar-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fcd34d;
+  border: 2px solid #0b3d26;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.avatar-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fcd34d;
+  border: 2px solid #0b3d26;
+}
+.avatar-range:focus-visible {
+  outline: 3px solid #7dd3fc;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* The dealer's seat: a still, double gold frame (the pulsing ring stays reserved for "whose turn"). */
+.dealer-frame {
+  outline: 1.5px solid rgba(252, 211, 77, 0.6);
+  outline-offset: 3px;
+  background-image: linear-gradient(to bottom, rgba(252, 211, 77, 0.16), transparent 65%);
 }

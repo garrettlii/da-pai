@@ -8,12 +8,15 @@ import {
   responseKey,
   sortCardsForDisplay,
   SUIT_NAME,
+  SUIT_SYMBOL,
   totalPoints,
   validateFollow,
   type Card,
   type GamePhase,
   type PlayerGameView,
   type Seat,
+  getDeclarationOptions,
+  type DeclarationOption,
 } from "@shengji/game-engine";
 import type { TableIntent, TableMeta } from "@shengji/shared";
 import type { GameClient } from "../client/types";
@@ -55,6 +58,17 @@ export interface GameScreenProps {
   tutorial?: boolean;
   /** Host-only callback to enable or disable move history for the room. */
   onToggleHistoryEnabled?: (allow: boolean) => void;
+}
+
+const DECLARING_PHASES = new Set(["DEALING_AND_DECLARING", "KITTY_TRUMP_REVEAL", "TRUMP_FINALIZATION"]);
+
+/** The declaration the selected cards make (one level card, or an identical pair), if it is currently allowed. */
+function matchDeclaration(selected: readonly Card[], options: readonly DeclarationOption[]): DeclarationOption | null {
+  const [a, b] = selected;
+  if (!a || selected.length > 2) return null;
+  if (b && (b.kind !== "standard" || a.kind !== "standard" || a.suit !== b.suit || a.rank !== b.rank)) return null;
+  const kind = b ? "pair" : "single";
+  return options.find((o) => o.kind === kind && o.cards.some((c) => c.kind === "standard" && a.kind === "standard" && c.suit === a.suit && c.rank === a.rank)) ?? null;
 }
 
 /** Enter submits the selection unless focus is somewhere Enter already means something else. */
@@ -330,6 +344,13 @@ export function GameScreen({
   };
 
   const selectedCards = sortedHand.filter((c) => selected.has(c.id));
+  const tablePoints = view.phase === "PLAYING" ? totalPoints((view.currentTrick?.plays ?? []).flatMap((p) => p.cards)) : 0;
+  const declaring = DECLARING_PHASES.has(view.phase);
+  const declareOption = declaring ? matchDeclaration(selectedCards, getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules)) : null;
+  const declareSelection = async () => {
+    if (!declareOption) return;
+    if (await send({ type: "DECLARE_TRUMP", cardIds: selectedCards.map((c) => c.id) })) setSelected(new Set());
+  };
 
   // Play (or bury) the selection; a rejected play shakes the offending cards and keeps them selected.
   const canPlay = view.phase === "PLAYING" && view.turn === view.seat;
@@ -349,7 +370,7 @@ export function GameScreen({
     if (await send({ type: canPlay ? "PLAY_CARDS" : "BURY_CARDS", cardIds })) setSelected(new Set());
     else setRejected({ ids: new Set(cardIds), nonce: ++rejectNonce.current });
   };
-  submitRef.current = canPlay || canBury ? () => void submitSelection() : null;
+  submitRef.current = canPlay || canBury ? () => void submitSelection() : declareOption ? () => void declareSelection() : null;
   const seatAt = (position: "top" | "left" | "right"): Seat => ([0, 1, 2, 3] as Seat[]).find((s) => relativePosition(view.seat, s) === position) as Seat;
   const myDeclarationIds = new Set(view.declarationHistory.filter((d) => d.seat === view.seat).flatMap((d) => d.cards.map((c) => c.id)));
 
@@ -365,7 +386,6 @@ export function GameScreen({
         isDealer={view.dealer === seat}
         defending={view.defendingTeam === (seat % 2 === 0 ? "A" : "B")}
         rolesOpen={isDealUpForGrabs(view)}
-        kittyCount={view.phase === "DEALER_BURY" || view.phase === "PLAYING" ? view.rules.kittySize : undefined}
         reaction={reactions[seat] ?? null}
         orientation={position === "top" ? "horizontal" : "vertical"}
       />
@@ -377,24 +397,16 @@ export function GameScreen({
     if (!allowHistory && showHistory) setShowHistory(false);
   }, [allowHistory, showHistory]);
 
-  // Desktop tutorial tips + move history live in the right column above that seat, so they never cover it.
-  const cornerStack =
-        ((tutorial && isDesktop) || (allowHistory && showHistory && isDesktop)) && (
-          <div className="pointer-events-none flex min-h-0 w-80 shrink flex-col items-end gap-2 overflow-y-auto">
-            {tutorial && isDesktop && (
-              <div className="pointer-events-auto w-full overflow-hidden rounded-2xl border border-sky-300/25 shadow-xl backdrop-blur-md">
-                <TutorialCoach view={view} meta={meta} onSuggest={(cardIds) => setSelected(new Set(cardIds))} layout="panel" />
-              </div>
-            )}
-            {allowHistory && showHistory && isDesktop && (
-              <CollapsibleMoveHistory entries={log} zhOnly={zhOnly} onClose={() => setShowHistory(false)} />
-            )}
-          </div>
-        );
+  // Desktop coach: top of the left column (a fixed-size face, so the table never shifts); its bubble opens rightward.
+  const coach = tutorial && isDesktop && (
+    <div className="relative z-40">
+      <TutorialCoach view={view} meta={meta} onSuggest={(cardIds) => setSelected(new Set(cardIds))} bubbleSide="right" />
+    </div>
+  );
 
   return (
     // Full-bleed felt tabletop fixed to the viewport: one contiguous felt surface with zero board scrollbars.
-    <div className="relative flex h-dvh flex-col overflow-y-auto sm:overflow-hidden">
+    <div className="relative flex h-dvh flex-col overflow-hidden">
       <StatusBar
         view={view}
         meta={meta}
@@ -404,43 +416,46 @@ export function GameScreen({
         historyOpen={showHistory}
         historyCount={log.length}
         onToggleHistoryEnabled={onToggleHistoryEnabled}
+        historyPanel={
+          allowHistory && showHistory && isDesktop && <CollapsibleMoveHistory entries={log} zhOnly={zhOnly} onClose={() => setShowHistory(false)} />
+        }
       />
       {(headerExtra || (tutorial && !isDesktop)) && (
-        <div className="pointer-events-none relative z-10 flex shrink-0 flex-col items-center gap-1.5 px-3 pt-1 sm:px-5">
-          {headerExtra && (
-            <div className="pointer-events-auto max-w-full overflow-hidden rounded-2xl border border-white/15 bg-black/35 shadow-md backdrop-blur-md">
-              {headerExtra}
+        // Phones: the coach's face sits at the left of this row; its bubble drops over the table.
+        <div className="pointer-events-none relative z-30 flex shrink-0 items-center justify-center gap-2 px-3 pt-1 sm:px-5">
+          {tutorial && !isDesktop && (
+            <div className="mr-auto shrink-0">
+              <TutorialCoach view={view} meta={meta} onSuggest={(cardIds) => setSelected(new Set(cardIds))} bubbleSide="below" />
             </div>
           )}
-          {tutorial && !isDesktop && (
-            <div className="pointer-events-auto w-full max-w-xl overflow-hidden rounded-2xl border border-sky-300/25 shadow-lg backdrop-blur-md">
-              <TutorialCoach view={view} meta={meta} onSuggest={(cardIds) => setSelected(new Set(cardIds))} layout="strip" />
+          {headerExtra && (
+            <div className="pointer-events-auto min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/15 bg-black/35 shadow-md backdrop-blur-md">
+              {headerExtra}
             </div>
           )}
         </div>
       )}
-      <main className="relative flex min-w-0 flex-1 flex-col sm:min-h-0 sm:overflow-hidden">
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Phones: the three other seats share the top row and the fixed oval trick arena sits below. */}
-        <div className="grid flex-1 grid-cols-3 grid-rows-[auto_minmax(0,1fr)] items-center gap-1.5 sm:min-h-0 sm:overflow-hidden px-2 py-1 sm:grid-cols-[auto_1fr_auto] sm:gap-4 sm:px-4 sm:py-2">
-          <div className="col-start-2 row-start-1 flex min-w-0 justify-center">{renderSeat("top")}</div>
-          <div className="col-start-1 row-start-1 flex min-w-0 items-center sm:row-start-2">{renderSeat("left")}</div>
-          <div className="relative col-span-3 col-start-1 row-start-2 flex h-full min-h-[11.5rem] min-w-0 flex-col items-center justify-center self-stretch [container-type:size] sm:min-h-0 sm:col-span-1 sm:col-start-2">
+        <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-[auto_minmax(0,1fr)] items-center gap-1.5 px-2 py-1 sm:grid-cols-[9.5rem_1fr_9.5rem] sm:gap-4 sm:px-4 sm:py-2">
+          <div className="relative z-10 col-start-2 row-start-1 flex min-w-0 justify-center">{renderSeat("top")}</div>
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center sm:row-span-2 sm:h-full sm:min-h-0 sm:flex-col sm:items-start sm:self-stretch">
+            {coach}
+            <div className="sm:my-auto">{renderSeat("left")}</div>
+          </div>
+          <div className="relative col-span-3 col-start-1 row-start-2 flex h-full min-h-0 min-w-0 flex-col items-center justify-center self-stretch [container-type:size] sm:col-span-1 sm:col-start-2">
             {/* Floats over the felt so declaring never resizes the table. */}
-            <div className="absolute inset-x-0 top-0 z-30 mx-auto flex w-full max-w-xl flex-col gap-2 empty:hidden [&>section]:bg-black/65 [&>section]:shadow-xl [&>section]:backdrop-blur-md">
+            <div className="absolute inset-x-0 top-0 z-30 mx-auto flex w-full max-w-xl flex-col gap-2 sm:left-auto sm:right-0 sm:mx-0 sm:max-w-md empty:hidden [&>section]:bg-black/65 [&>section]:shadow-xl [&>section]:backdrop-blur-md">
               <DeclarationPanel
                 view={view}
                 meta={meta}
-                onDeclare={(cardIds) => void send({ type: "DECLARE_TRUMP", cardIds })}
                 onPass={() => void send({ type: "PASS_DECLARATION" })}
               />
               <KittyRevealPanel view={view} />
             </div>
-            <TrickArea view={view} meta={meta} />
+            <TrickArea view={view} meta={meta} tutorial={tutorial} />
           </div>
-          <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-end sm:row-span-2 sm:h-full sm:min-h-0 sm:flex-col sm:items-end sm:gap-2 sm:self-stretch">
-            {cornerStack}
-            <div className="sm:my-auto">{renderSeat("right")}</div>
-          </div>
+          <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-end sm:row-start-2">{renderSeat("right")}</div>
         </div>
 
         {/* Lower felt dock: boxy YourSeatPlaque + emoji menu on the bottom-left + zero-box floating ActionBar centered above the hand */}
@@ -450,6 +465,17 @@ export function GameScreen({
             <YourSeatPlaque view={view} meta={meta} reaction={reactions[view.seat] ?? null} />
             <ReactionMenu onReact={(emoji) => void client.sendReaction?.(emoji)} />
           </div>
+          {/* Phones: points on the current trick sit in the dock's empty right side so they never cover cards (desktop: felt centre). */}
+          {tablePoints > 0 && (
+            <div
+              key={tablePoints}
+              className="score-bump ml-auto self-center rounded-xl border border-amber-300/50 bg-black/55 px-3 py-1.5 text-center leading-tight shadow-lg backdrop-blur-md sm:hidden"
+              data-testid="table-points"
+            >
+              <div className="text-[10px] font-semibold text-amber-100/75">{zhOnly ? <Zh>桌上分</Zh> : "On the table"}</div>
+              <div className="text-base font-black text-amber-300">+{tablePoints}</div>
+            </div>
+          )}
           <div className="mx-auto w-full sm:w-auto">
             <ActionBar
               view={view}
@@ -464,6 +490,8 @@ export function GameScreen({
               onSelectIds={(ids) => setSelected(new Set(ids))}
               onPlay={() => void submitSelection()}
               onBury={() => void submitSelection()}
+              declareOption={declareOption}
+              onDeclare={() => void declareSelection()}
             />
           </div>
         </div>
@@ -567,6 +595,8 @@ interface ActionBarProps {
   onSelectIds: (ids: Iterable<string>) => void;
   onPlay: () => void;
   onBury: () => void;
+  declareOption: DeclarationOption | null;
+  onDeclare: () => void;
 }
 
 function ActionBar({
@@ -582,6 +612,8 @@ function ActionBar({
   onSelectIds,
   onPlay,
   onBury,
+  declareOption,
+  onDeclare,
 }: ActionBarProps) {
   const ctx = { levelRank: view.levelRank, trumpSuit: view.trumpSuit };
   const myTurn = view.turn === view.seat;
@@ -657,15 +689,6 @@ function ActionBar({
       let quickSelectSuitBtn: ReactNode = null;
       let readyToPlay = false;
       if (!leadPlay) {
-        prompt = zhOnly ? (
-          <>
-            请领出：<Zh>单张</Zh>、<Zh>对子</Zh>、<Zh>拖拉机</Zh>或同花色<Zh>甩牌</Zh>。
-          </>
-        ) : (
-          <>
-            Your lead: a single, pair, tractor, or a throw (<Zh>甩牌</Zh>) from one suit.
-          </>
-        );
         if (selected.length > 0) {
           const leadDesc = describeSelectionLead(selected, ctx, view.rules);
           readyToPlay = leadDesc.ok;
@@ -800,6 +823,50 @@ function ActionBar({
       ) : (
         <>
           A single was declared — a pair may still override it (<Zh>反主</Zh>).
+        </>
+      );
+    }
+  }
+
+  if (DECLARING_PHASES.has(view.phase)) {
+    const options = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules);
+    if (options.length > 0) {
+      const sym = declareOption ? SUIT_SYMBOL[declareOption.suit] : "";
+      const overriding = view.declaration !== null;
+      if (selected.length > 0 && !declareOption) {
+        hint = zhOnly
+          ? `选一张 ${view.levelRank}（或一对相同的 ${view.levelRank}）来亮主`
+          : `Select one ${view.levelRank}${view.rules.deckCount === 2 ? ` (or an identical pair of ${view.levelRank}s)` : ""} to declare`;
+      }
+      actions = (
+        <>
+          {selected.length > 0 && (
+            <button type="button" className="btn btn-light !rounded-full px-4 py-2 text-xs shadow-lg sm:py-1.5 sm:text-sm" onClick={onClear}>
+              {zhOnly ? <Zh>清空</Zh> : "Clear"}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-gold !rounded-full min-w-28 px-5 py-2 text-xs shadow-lg sm:py-1.5 sm:text-sm ${declareOption ? "ring-2 ring-amber-200/90 turn-pulse" : ""}`}
+            disabled={!declareOption}
+            onClick={onDeclare}
+            title={zhOnly ? "向所有人亮出牌（仍保留在手中）" : "Reveal the selected card(s) to everyone — they stay in your hand"}
+            data-testid={declareOption ? `declare-${declareOption.kind}-${declareOption.suit}` : "declare-button"}
+          >
+            {zhOnly ? (
+              <>
+                <Zh>{overriding ? "反主" : "亮主"}</Zh>
+                {declareOption ? ` ${sym}` : ""}
+              </>
+            ) : declareOption ? (
+              <>
+                {overriding ? "Override" : "Declare"} {sym}
+                {declareOption.kind === "pair" ? " pair" : ""}
+              </>
+            ) : (
+              `Declare (select a ${view.levelRank})`
+            )}
+          </button>
         </>
       );
     }

@@ -52,6 +52,30 @@ export function parseReactionEmoji(raw: unknown): ReactionEmoji | null {
   return raw === "laugh" || raw === "sad" || raw === "angry" ? raw : null;
 }
 
+/** A player's drawn face: each field is an index into a fixed option list (sliders on the title screen). */
+export interface Avatar {
+  face: number;
+  skin: number;
+  hair: number;
+  shirt: number;
+}
+
+/** Number of options per avatar feature; valid values are 0..count-1. */
+export const AVATAR_OPTION_COUNTS: Readonly<Record<keyof Avatar, number>> = { face: 6, skin: 6, hair: 6, shirt: 8 };
+
+/** Validates an untrusted avatar; anything malformed or out of range is rejected. */
+export function parseAvatar(raw: unknown): Avatar | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  const avatar = {} as Avatar;
+  for (const key of Object.keys(AVATAR_OPTION_COUNTS) as (keyof Avatar)[]) {
+    const value = record[key];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value >= AVATAR_OPTION_COUNTS[key]) return null;
+    avatar[key] = value;
+  }
+  return avatar;
+}
+
 export type ProtocolErrorCode =
   | "STALE_REVISION"
   | "NOT_SEATED"
@@ -81,6 +105,8 @@ export interface SeatInfo {
   isBot: boolean;
   connected: boolean;
   isHost: boolean;
+  /** Human players' chosen face; bots and players without one have none. */
+  avatar?: Avatar | null;
 }
 
 export interface TableMeta {
@@ -121,10 +147,10 @@ export interface JoinSuccess {
 export type JoinResponse = JoinSuccess | { ok: false; error: ErrorInfo };
 
 export interface ClientToServerEvents {
-  "room:create": (request: { name: string }, ack: (response: JoinResponse) => void) => void;
+  "room:create": (request: { name: string; avatar?: Avatar }, ack: (response: JoinResponse) => void) => void;
   /** Starts a private one-deck practice game against three bots (the name is optional). */
-  "room:tutorial": (request: { name?: string }, ack: (response: JoinResponse) => void) => void;
-  "room:join": (request: { name: string; code: string }, ack: (response: JoinResponse) => void) => void;
+  "room:tutorial": (request: { name?: string; avatar?: Avatar }, ack: (response: JoinResponse) => void) => void;
+  "room:join": (request: { name: string; code: string; avatar?: Avatar }, ack: (response: JoinResponse) => void) => void;
   "room:reconnect": (request: { token: string }, ack: (response: JoinResponse) => void) => void;
   "room:leave": (ack: (response: SubmitResult) => void) => void;
   "room:setMode": (request: { deckMode: DeckMode }, ack: (response: SubmitResult) => void) => void;

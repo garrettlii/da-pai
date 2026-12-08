@@ -11,7 +11,7 @@ const SIZE_CLASS: Record<CardSize, string> = {
   sm: "w-11 h-16 text-xs rounded-md",
   md: "w-14 h-20 text-sm rounded-md sm:w-[4.75rem] sm:h-[6.85rem] sm:text-base",
   lg: "w-16 h-24 text-base rounded-lg sm:w-[clamp(4.5rem,6vw,6.35rem)] sm:h-[clamp(6.5rem,8.7vw,9.2rem)] sm:text-[clamp(1rem,1.25vw,1.35rem)] sm:rounded-xl",
-  trick: "w-12 h-[4.5rem] text-xs rounded-md sm:w-[clamp(4.2rem,5.4vw,5.75rem)] sm:h-[clamp(6.1rem,7.8vw,8.3rem)] sm:text-[clamp(1rem,1.2vw,1.3rem)] sm:rounded-xl",
+  trick: "w-12 h-[4.5rem] text-xs rounded-md sm:w-[clamp(5.2rem,6.6vw,7.2rem)] sm:h-[clamp(7.5rem,9.6vw,10.4rem)] sm:text-[clamp(1.2rem,1.45vw,1.6rem)] sm:rounded-xl",
 };
 
 const EMBLEM_SIZE_CLASS: Record<CardSize, string> = {
@@ -19,7 +19,7 @@ const EMBLEM_SIZE_CLASS: Record<CardSize, string> = {
   sm: "w-6 h-6",
   md: "w-8 h-8 sm:w-10 sm:h-10",
   lg: "w-9 h-9 sm:w-[clamp(2.5rem,3.3vw,3.5rem)] sm:h-[clamp(2.5rem,3.3vw,3.5rem)]",
-  trick: "w-7 h-7 sm:w-[clamp(2.5rem,3.3vw,3.5rem)] sm:h-[clamp(2.5rem,3.3vw,3.5rem)]",
+  trick: "w-7 h-7 sm:w-[clamp(3.1rem,4vw,4.4rem)] sm:h-[clamp(3.1rem,4vw,4.4rem)]",
 };
 
 export interface PlayingCardProps {

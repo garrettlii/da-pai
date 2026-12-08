@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { teamOf } from "../packages/game-engine/src/index.js";
-import { closePlayers, createRoom, joinRoom, openPlayers, playUntil, viewOf, type Player } from "./helpers.js";
+import { getDeclarationOptions, teamOf } from "../packages/game-engine/src/index.js";
+import { closePlayers, createRoom, declareFromHand, joinRoom, openPlayers, playUntil, viewOf, type Player } from "./helpers.js";
 
 const NAMES = ["Alice", "Bob", "Carol", "Dan"];
 
@@ -105,10 +105,11 @@ test("two-deck: a player declares trump through the UI and the round is playable
     let declared = false;
     for (let attempt = 0; attempt < 200 && !declared; attempt++) {
       for (const p of players) {
-        const button = p.page.locator('[data-testid^="declare-single-"], [data-testid^="declare-pair-"]').first();
-        // One click declares (no confirmation); the click fails only if the window just closed.
-        if (await button.isVisible().catch(() => false)) {
-          declared = await button.click({ timeout: 2000 }).then(
+        const v = await viewOf(p.page);
+        const option = v && getDeclarationOptions(v.hand, v.declaration, v.levelRank, v.rules)[0];
+        // Select the card(s), then Declare; this fails only if the window just closed.
+        if (option) {
+          declared = await declareFromHand(p.page, option).then(
             () => true,
             () => false,
           );

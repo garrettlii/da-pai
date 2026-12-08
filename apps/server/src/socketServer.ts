@@ -57,10 +57,10 @@ export function attachSocketHandlers(io: IoServer, rooms: RoomManager, log: (mes
       }
     };
 
-    socket.on("room:create", (request, ack) => guarded<JoinResponse>(ack, () => rooms.createRoom(field(request, "name"), id)));
-    socket.on("room:tutorial", (request, ack) => guarded<JoinResponse>(ack, () => rooms.createTutorial(field(request, "name"), id)));
+    socket.on("room:create", (request, ack) => guarded<JoinResponse>(ack, () => rooms.createRoom(field(request, "name"), id, field(request, "avatar"))));
+    socket.on("room:tutorial", (request, ack) => guarded<JoinResponse>(ack, () => rooms.createTutorial(field(request, "name"), id, field(request, "avatar"))));
     socket.on("room:join", (request, ack) =>
-      guarded<JoinResponse>(ack, () => rooms.joinRoom(field(request, "name"), field(request, "code"), id)),
+      guarded<JoinResponse>(ack, () => rooms.joinRoom(field(request, "name"), field(request, "code"), id, field(request, "avatar"))),
     );
     socket.on("room:reconnect", (request, ack) => guarded<JoinResponse>(ack, () => rooms.reconnect(field(request, "token"), id)));
     socket.on("room:leave", (ack) => guarded<SubmitResult>(ack, () => rooms.leave(id)));

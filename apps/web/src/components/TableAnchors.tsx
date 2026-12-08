@@ -1,3 +1,4 @@
+import { PlayerAvatar } from "./Avatar";
 import {
   getEffectiveSuit,
   isLevelCard,
@@ -88,7 +89,6 @@ export function YourSeatPlaque({
   const isDealer = view.dealer === seat;
   const defending = view.defendingTeam === myTeam;
   const isTurn = view.turn === seat;
-  const holdsKitty = isDealer && !open && (view.phase === "PLAYING" || view.phase === "DEALER_BURY");
   const displayName = playerDisplayName(meta, seat, zhOnly);
 
   return (
@@ -97,14 +97,15 @@ export function YourSeatPlaque({
         isTurn
           ? "turn-pulse border-amber-300/80 bg-black/55 shadow-[0_0_0_2px_rgba(252,211,77,0.85)]"
           : "border-white/15 bg-black/45"
-      }`}
+      } ${isDealer && !open ? "dealer-frame" : ""}`}
+      title={isDealer && !open ? (zhOnly ? "庄" : "Dealer (庄)") : undefined}
       data-testid="your-seat-plaque"
       aria-label={`${displayName}, ${zhOnly ? TEAM_NAME_ZH[myTeam] : `Team ${myTeam}`}${
         open ? "" : defending ? ", defending" : ", attacking"
       }${isDealer && !open ? ", dealer" : ""}${isTurn ? ", your turn" : ""}`}
     >
       <div className="relative flex min-w-0 items-center gap-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${isTurn ? "bg-amber-300" : "bg-emerald-400"}`} aria-hidden />
+        <PlayerAvatar avatar={meta?.seats[seat]?.avatar} className="h-7 w-7 sm:h-9 sm:w-9" />
         <span className="max-w-[7rem] truncate text-xs font-semibold text-white sm:max-w-[9rem] sm:text-sm">{displayName}</span>
         <span className="hidden text-[11px] font-medium text-white/65 sm:inline">
           {zhOnly ? (
@@ -121,25 +122,11 @@ export function YourSeatPlaque({
           </div>
         )}
       </div>
-      {(!open || holdsKitty) && (
-        <div className="flex flex-wrap items-center gap-1">
+      {!open && (
+        <div className="flex flex-col items-start gap-1">
           {!open && (
             <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${defending ? "bg-sky-200 text-sky-950" : "bg-orange-200 text-orange-950"}`}>
               <Zh>{defending ? "庄家方" : "抓分方"}</Zh>
-            </span>
-          )}
-          {isDealer && !open && (
-            <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
-              <Bi zh="庄" en="Dealer" zhOnly={zhOnly} order="zh-first" />
-            </span>
-          )}
-          {holdsKitty && (
-            <span
-              className="inline-flex items-center gap-0.5 rounded border border-amber-300/45 bg-emerald-950/75 px-1.5 py-0.5 text-[11px] font-bold text-amber-200"
-              title={zhOnly ? `你扣了 ${view.rules.kittySize} 张底牌` : `You hold the ${view.rules.kittySize}-card buried kitty`}
-              data-testid="your-kitty-badge"
-            >
-              <Zh>底</Zh> ×{view.rules.kittySize}
             </span>
           )}
         </div>

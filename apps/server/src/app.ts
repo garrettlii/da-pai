@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Server } from "socket.io";
@@ -53,8 +52,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   fastify.get("/health", async () => ({ ok: true, rooms: rooms.roomCount }));
 
-  if (options.staticDir && existsSync(join(options.staticDir, "index.html"))) {
-    await fastify.register(fastifyStatic, { root: options.staticDir, wildcard: false });
+  // Directory, not index.html: a dev watch build may be mid-rebuild when the server boots.
+  if (options.staticDir && existsSync(options.staticDir)) {
+    // wildcard: look files up per request, so a rebuilt client (new hashed assets) is served without a restart.
+    await fastify.register(fastifyStatic, { root: options.staticDir, wildcard: true });
     // Single-page app: unknown GET routes fall back to index.html.
     fastify.setNotFoundHandler((request, reply) => {
       if (request.method === "GET" && !request.url.startsWith("/socket.io")) return reply.sendFile("index.html");

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { isLevelCard, SUITS, SUIT_SYMBOL, type PlayerGameView } from "@shengji/game-engine";
 import { PlayingCard } from "./PlayingCard";
 import { cardText, suitName } from "../ui/labels";
@@ -8,7 +9,16 @@ import { Bi, Zh } from "./Zh";
 export function KittyRevealPanel({ view }: { view: PlayerGameView }) {
   const zhOnly = useChineseOnly();
   const revealed = view.revealedKitty;
-  if (revealed.length === 0 && view.phase !== "KITTY_TRUMP_REVEAL") return null;
+  const revealing = view.phase === "KITTY_TRUMP_REVEAL";
+  // Linger briefly after the reveal so the trump call sinks in, then clear the table.
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    setExpired(false);
+    if (revealing) return;
+    const timer = setTimeout(() => setExpired(true), 3000);
+    return () => clearTimeout(timer);
+  }, [revealing]);
+  if (!revealing && (revealed.length === 0 || expired)) return null;
   const trump = view.trump;
   const levelCardId = trump?.source === "kitty-level-card" ? trump.card.id : null;
   const compact = view.phase === "PLAYING";

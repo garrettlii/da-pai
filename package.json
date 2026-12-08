@@ -7,7 +7,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @shengji/server --filter @shengji/web dev",
+    "dev": "pnpm --parallel --filter @shengji/server --filter @shengji/web run \"/^(dev|watch)$/\"",
     "dev:debug": "pnpm --parallel --filter @shengji/server --filter @shengji/web run --if-present dev:debug",
     "dev:web": "pnpm --filter @shengji/web dev",
     "dev:server": "pnpm --filter @shengji/server dev",

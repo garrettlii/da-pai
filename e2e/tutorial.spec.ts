@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { getEffectiveSuit } from "../packages/game-engine/src/index.js";
 import { closePlayers, openPlayers, playUntil, viewOf } from "./helpers.js";
 
-test("tutorial: one-click deal steal, coach tips, a rejected play jitters, Enter plays", async ({ browser }) => {
+test("tutorial: select-and-declare deal steal, coach tips, a rejected play jitters, Enter plays", async ({ browser }) => {
   const players = await openPlayers(browser, ["Learner"]);
   const page = players[0]!.page;
   try {
@@ -10,8 +10,11 @@ test("tutorial: one-click deal steal, coach tips, a rejected play jitters, Enter
     await page.getByTestId("start-tutorial").click();
     await expect(page.getByTestId("coach")).toBeVisible();
 
-    // The tutorial deals the player a 2 early; a single click (no confirmation) shows it and takes the deal.
-    await page.locator('[data-testid^="declare-single-"]').first().click();
+    // The tutorial deals the player a 2 early; selecting it and pressing Declare shows it and takes the deal.
+    await expect.poll(async () => (await viewOf(page))?.hand.some((c) => c.kind === "standard" && c.rank === "2")).toBe(true);
+    const two = (await viewOf(page))!.hand.find((c) => c.kind === "standard" && c.rank === "2")!;
+    await page.locator(`[data-card-id="${two.id}"]`).click();
+    await page.locator('[data-testid^="declare-single-"]').click();
     await expect.poll(async () => (await viewOf(page))?.declaration?.seat).toBe(0);
     expect((await viewOf(page))!.dealer).toBe(0);
 
@@ -27,7 +30,10 @@ test("tutorial: one-click deal steal, coach tips, a rejected play jitters, Enter
     const ctx = { levelRank: view.levelRank, trumpSuit: view.trumpSuit };
     const first = view.hand[0]!;
     const second = view.hand.find((c) => getEffectiveSuit(c, ctx) !== getEffectiveSuit(first, ctx))!;
-    for (const card of [first, second]) await page.locator(`[data-card-id="${card.id}"]`).click();
+    for (const card of [first, second]) {
+      await page.mouse.move(0, 0); // a hovered card is raised over its neighbours
+      await page.locator(`[data-card-id="${card.id}"]`).click();
+    }
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("error")).toBeVisible();
     await expect(page.locator("[data-rejected]")).toHaveCount(2);

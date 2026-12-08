@@ -66,6 +66,8 @@ export async function viewOf(page: Page): Promise<PlayerGameView | null> {
 async function clickCards(page: Page, cardIds: string[]): Promise<void> {
   for (const id of cardIds) {
     const card = page.locator(`[data-card-id="${id}"]`);
+    // A hovered hand card is raised (hover:z-40) over its neighbours; park the mouse so it can't block this click.
+    await page.mouse.move(0, 0);
     await card.click();
     await expect(card).toHaveAttribute("aria-pressed", "true");
   }
@@ -112,8 +114,7 @@ export async function act(player: Player, rng: Rng): Promise<boolean> {
       );
       if (!option) return false;
       try {
-        // One click declares; there is no confirmation step.
-        await page.getByTestId(`declare-${option.kind}-${option.suit}`).click({ timeout: 2000 });
+        await declareFromHand(page, option);
       } catch {
         return false; // the window closed (redeal) while clicking; try again on the next pass
       }
@@ -154,4 +155,13 @@ export async function playUntil(
     }
     if (!acted) await players[0]!.page.waitForTimeout(100);
   }
+}
+
+/** Declare the way a player does: select the level card(s) in the hand, then press the action-bar Declare button. */
+export async function declareFromHand(page: Page, option: { kind: string; suit: string; cards: readonly { id: string }[] }): Promise<void> {
+  for (const card of option.cards) {
+    await page.mouse.move(0, 0); // see clickCards: a hovered card would cover the next one
+    await page.locator(`[data-card-id="${card.id}"]`).click({ timeout: 2000 });
+  }
+  await page.getByTestId(`declare-${option.kind}-${option.suit}`).click({ timeout: 2000 });
 }

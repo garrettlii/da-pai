@@ -63,7 +63,8 @@ function getSpecialTag(
 }
 
 /** Center of the table: the current trick, or the last completed trick between tricks. */
-export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMeta }) {
+/** `tutorial` adds teaching tags (lead, current winner, throw/ruff/tractor); real games leave the cards to speak for themselves. */
+export function TrickArea({ view, meta, tutorial = false }: { view: PlayerGameView; meta?: TableMeta; tutorial?: boolean }) {
   const zhOnly = useChineseOnly();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const current = view.currentTrick;
@@ -102,6 +103,7 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
   const winner: Seat | null = showResolution ? last.winner : null;
   const winnerPosition = winner !== null ? relativePosition(view.seat, winner) : null;
   const myTeamWon = winner !== null && teamOf(winner) === teamOf(view.seat);
+  const myTurn = view.turn === view.seat && (view.phase === "PLAYING" || view.phase === "DEALER_BURY");
   // The celebration plays once, during the sweep; the settled view stays calm.
   const celebrating = showResolution && resolutionStage === "sweep";
   const failure = view.lastThrowFailure;
@@ -156,12 +158,12 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
 
   return (
     <div
-      className={`felt-perspective relative mx-auto flex h-[max(11rem,min(15rem,100cqh))] w-full max-w-[23.5rem] shrink-0 items-center justify-center sm:h-[min(26rem,100cqh)] sm:max-w-[44rem] ${
+      className={`felt-perspective relative mx-auto flex h-[min(15rem,100cqh)] w-full max-w-[23.5rem] shrink-0 items-center justify-center sm:h-[min(44rem,calc(100cqh-2.5rem))] sm:max-w-none ${
         thumping ? "table-thump" : ""
       }`}
       data-testid="trick-area"
     >
-      <div className={`felt-plane relative h-full w-full ${celebrating ? (myTeamWon ? "felt-win" : "felt-lose") : ""}`}>
+      <div className={`felt-plane relative h-full w-full sm:absolute sm:inset-x-0 sm:bottom-0 sm:h-[132%] ${myTurn ? "felt-myturn" : ""} ${celebrating ? (myTeamWon ? "felt-win" : "felt-lose") : ""}`}>
         {showKittyStack && kittyStackCount > 0 ? (
           <div
             className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1"
@@ -171,24 +173,20 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
               {Array.from({ length: kittyStackCount }, (_, i) => (
                 <CardBack
                   key={i}
-                  size="xs"
-                  className={`shadow-[1px_1px_0_rgba(255,255,255,0.5),2px_3px_6px_rgba(0,0,0,0.5)] ${i === 0 ? "" : "-ml-6"}`}
+                  size="md"
+                  className={`shadow-[1px_1px_0_rgba(255,255,255,0.5),2px_3px_6px_rgba(0,0,0,0.5)] ${i === 0 ? "" : "-ml-11 sm:-ml-[3.9rem]"}`}
                 />
               ))}
             </div>
-            <span className="whitespace-nowrap rounded-full bg-black/50 px-2 py-0.5 text-[11px] font-semibold text-amber-100/95 shadow-xs backdrop-blur-xs">
+            <span className="whitespace-nowrap rounded-full bg-black/50 px-3 py-1 text-xs font-semibold text-amber-100/95 shadow-xs backdrop-blur-xs sm:text-sm">
               <Bi zh="底牌" en="Kitty" zhOnly={zhOnly} /> ×{view.rules.kittySize}
             </span>
           </div>
-        ) : (
-          /* Inlaid felt compass ring with counter-clockwise play cue */
-          <div
-            className="pointer-events-none absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-emerald-200/15 bg-emerald-950/15 shadow-inner sm:h-16 sm:w-16"
-            aria-hidden
-          >
-            <span className="text-base font-light text-emerald-100/30 sm:text-xl" title={zhOnly ? "逆时针出牌" : "Counter-clockwise play"}>
-              ↺
-            </span>
+        ) : null}
+
+        {!showingLast && activePoints > 0 && (
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-100 shadow-sm backdrop-blur-xs sm:block">
+            {zhOnly ? `桌上: +${activePoints} 分` : `Table: +${activePoints} pts`}
           </div>
         )}
 
@@ -223,11 +221,6 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
           </div>
         )}
 
-        {!showingLast && activePoints > 0 && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-100 shadow-sm backdrop-blur-xs">
-            {zhOnly ? `桌上: +${activePoints} 分` : `Table: +${activePoints} pts`}
-          </div>
-        )}
 
         {plays.map((play, playIndex) => {
           const position = relativePosition(view.seat, play.seat);
@@ -239,27 +232,27 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
 
           return (
             <div key={play.seat} className={SLOT_WRAPPER_CLASS[position]}>
-              <div className={`${ENTER_CLASS[position]} pointer-events-auto flex flex-col items-center gap-0.5 sm:gap-1`} data-testid={`trick-${play.seat}`}>
-              <div className="flex flex-wrap items-center justify-center gap-1">
-                {!showingLast && isLeadPlay && (
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
-                    <Bi zh="首家" en="Lead" zhOnly={zhOnly} order="zh-first" sep=" · " />
-                  </span>
-                )}
-                {isLeading && (
-                  <span className="rounded bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-950 shadow-xs">
-                    <Bi zh="最大" en="Leading" zhOnly={zhOnly} order="zh-first" sep=" · " />
-                  </span>
-                )}
-                {specialTag && (
-                  <span className="callout-pop rounded bg-sky-300 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-950 shadow-xs">
+              <div className={`${ENTER_CLASS[position]} pointer-events-auto relative flex flex-col items-center gap-0.5 sm:gap-1`} data-testid={`trick-${play.seat}`}>
+              {tutorial && (specialTag || isLeading || (!showingLast && isLeadPlay)) && (
+                // One tag at most (play type, else current winner, else lead), floating above the cards so it never
+                // widens the slot; side seats anchor it to the inner edge so it stays on screen.
+                <span
+                  className={`pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                    position === "left" ? "left-0" : position === "right" ? "right-0" : "left-1/2 -translate-x-1/2"
+                  } ${specialTag ? "callout-pop bg-sky-300 text-sky-950" : isLeading ? "bg-amber-400/90 text-amber-950" : "bg-white/20 text-white"}`}
+                >
+                  {specialTag ? (
                     <Bi zh={specialTag.zh} en={specialTag.en} zhOnly={zhOnly} />
-                  </span>
-                )}
-              </div>
+                  ) : isLeading ? (
+                    <Bi zh="最大" en="Winning" zhOnly={zhOnly} order="zh-first" sep=" · " />
+                  ) : (
+                    <Bi zh="首家" en="Lead" zhOnly={zhOnly} order="zh-first" sep=" · " />
+                  )}
+                </span>
+              )}
               <div
                 className={`relative flex ${sweepClass} ${isWinner && celebrating ? "winner-glow" : ""} ${
-                  isLeading ? "rounded-lg ring-2 ring-amber-300/80 ring-offset-1 ring-offset-emerald-950/40" : ""
+                  isLeading && tutorial ? "rounded-lg ring-2 ring-amber-300/80 ring-offset-1 ring-offset-emerald-950/40" : ""
                 }`}
               >
                 {/* Landing shockwave on each new play; a gold burst behind the trick winner. */}
@@ -277,14 +270,6 @@ export function TrickArea({ view, meta }: { view: PlayerGameView; meta?: TableMe
                   />
                 ))}
               </div>
-              <span
-                className={`rounded px-2 py-0.5 text-xs shadow-xs backdrop-blur-xs ${
-                  isWinner ? "callout-pop bg-amber-300 font-extrabold text-amber-950" : "bg-black/40 font-medium text-white"
-                }`}
-              >
-                {isWinner && "👑 "}
-                {playerDisplayName(meta, play.seat, zhOnly)}
-              </span>
               </div>
             </div>
           );

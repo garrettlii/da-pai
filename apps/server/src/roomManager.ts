@@ -25,6 +25,8 @@ import {
   type ErrorInfo,
   type JoinResponse,
   type LobbyState,
+  parseAvatar,
+  type Avatar,
   type Scheduler,
   type SeatInfo,
   type SubmitResult,
@@ -40,6 +42,7 @@ export interface RoomPlayer {
   connectionId: string | null;
   isBot: boolean;
   lastSeen: number;
+  avatar?: Avatar | null;
 }
 
 export interface Room {
@@ -115,7 +118,7 @@ export class RoomManager {
     return this.connections.get(connectionId);
   }
 
-  createRoom(rawName: unknown, connectionId: string): JoinResponse {
+  createRoom(rawName: unknown, connectionId: string, rawAvatar?: unknown): JoinResponse {
     const name = normalizeDisplayName(rawName);
     if (!name) return fail("INVALID_NAME", "Enter a display name (1–20 characters).");
     this.detach(connectionId);
@@ -134,11 +137,11 @@ export class RoomManager {
       tutorial: false,
     };
     this.rooms.set(code, room);
-    return this.seatPlayer(room, 0, name, connectionId);
+    return this.seatPlayer(room, 0, name, connectionId, parseAvatar(rawAvatar));
   }
 
   /** A private one-deck game against three bots that starts immediately. */
-  createTutorial(rawName: unknown, connectionId: string): JoinResponse {
+  createTutorial(rawName: unknown, connectionId: string, rawAvatar?: unknown): JoinResponse {
     const name = normalizeDisplayName(rawName) ?? "Player";
     this.detach(connectionId);
     let code = generateRoomCode(this.deps.rng);
@@ -159,12 +162,12 @@ export class RoomManager {
     for (const seat of TUTORIAL_BOT_SEATS) {
       room.players[seat] = { seat, name: `${SEAT_NAMES[seat]} (bot)`, token: null, connectionId: null, isBot: true, lastSeen: this.now() };
     }
-    const joined = this.seatPlayer(room, TUTORIAL_SEAT, name, connectionId);
+    const joined = this.seatPlayer(room, TUTORIAL_SEAT, name, connectionId, parseAvatar(rawAvatar));
     this.launch(room);
     return joined;
   }
 
-  joinRoom(rawName: unknown, rawCode: unknown, connectionId: string): JoinResponse {
+  joinRoom(rawName: unknown, rawCode: unknown, connectionId: string, rawAvatar?: unknown): JoinResponse {
     const name = normalizeDisplayName(rawName);
     if (!name) return fail("INVALID_NAME", "Enter a display name (1–20 characters).");
     const code = typeof rawCode === "string" ? normalizeRoomCode(rawCode) : null;
@@ -175,7 +178,7 @@ export class RoomManager {
     const seat = SEATS.find((s) => room.players[s] === null);
     if (seat === undefined) return fail("ROOM_FULL", "That room is full.");
     this.detach(connectionId);
-    return this.seatPlayer(room, seat, name, connectionId);
+    return this.seatPlayer(room, seat, name, connectionId, parseAvatar(rawAvatar));
   }
 
   reconnect(rawToken: unknown, connectionId: string): JoinResponse {
@@ -445,9 +448,9 @@ export class RoomManager {
 
   // ---------------------------------------------------------------------
 
-  private seatPlayer(room: Room, seat: Seat, name: string, connectionId: string): JoinResponse {
+  private seatPlayer(room: Room, seat: Seat, name: string, connectionId: string, avatar: Avatar | null): JoinResponse {
     const token = this.deps.tokenFactory();
-    room.players[seat] = { seat, name, token, connectionId, isBot: false, lastSeen: this.now() };
+    room.players[seat] = { seat, name, token, connectionId, isBot: false, lastSeen: this.now(), avatar };
     if (room.hostSeat === null || !this.isConnected(room, room.hostSeat)) room.hostSeat = seat;
     const binding = { code: room.code, seat };
     this.tokens.set(token, binding);
@@ -501,6 +504,7 @@ export class RoomManager {
         isBot: p?.isBot ?? false,
         connected: p ? p.isBot || p.connectionId !== null : false,
         isHost: room.hostSeat === seat,
+        avatar: p?.avatar ?? null,
       };
     });
   }

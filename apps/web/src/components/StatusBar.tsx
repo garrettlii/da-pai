@@ -1,59 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { GamePhase, PlayerGameView } from "@shengji/game-engine";
-import { SUIT_SYMBOL } from "@shengji/game-engine";
+import { SUIT_SYMBOL, teamOf } from "@shengji/game-engine";
 import type { TableMeta } from "@shengji/shared";
-import { isDealUpForGrabs, isRedSuit, PHASE_LABEL, playerDisplayName, suitName, teamLabel } from "../ui/labels";
+import { isDealUpForGrabs, isRedSuit, PHASE_LABEL, playerDisplayName, suitName } from "../ui/labels";
 import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
 import { sfx } from "../ui/sfx";
 import { CapturedPointsTray } from "./TableAnchors";
 import { Bi, Zh } from "./Zh";
-
-function TrumpSource({ view, meta, zhOnly }: { view: PlayerGameView; meta: TableMeta; zhOnly: boolean }) {
-  const trump = view.trump;
-  if (!trump) {
-    if (view.phase === "KITTY_TRUMP_REVEAL") {
-      return zhOnly ? (
-        <>
-          <Zh placement="bottom">翻底牌</Zh>…
-        </>
-      ) : (
-        <>revealing kitty…</>
-      );
-    }
-    return <>{zhOnly ? "未亮主" : "not declared"}</>;
-  }
-  if (trump.source === "kitty-level-card") {
-    return zhOnly ? (
-      <>
-        <Zh placement="bottom">底牌</Zh>
-        <Zh placement="bottom">级牌</Zh>
-      </>
-    ) : (
-      <>from kitty level card</>
-    );
-  }
-  if (trump.source === "kitty-frequency") {
-    return zhOnly ? <Zh placement="bottom">底牌</Zh> : <>kitty suit count</>;
-  }
-  const d = view.declaration;
-  if (!d) return null;
-  const declarer = playerDisplayName(meta, d.seat, zhOnly);
-  if (zhOnly) {
-    const kindZh = d.kind === "pair" ? "对子" : "单张";
-    return (
-      <>
-        {declarer} · <Zh placement="bottom">{kindZh}</Zh>
-        {view.trumpLocked && (
-          <>
-            {" "}
-            · <Zh placement="bottom">已锁定</Zh>
-          </>
-        )}
-      </>
-    );
-  }
-  return <>{`${declarer} · ${d.kind}${view.trumpLocked ? " · locked" : ""}`}</>;
-}
 
 function PhaseBadge({ phase, zhOnly }: { phase: GamePhase; zhOnly: boolean }) {
   if (!zhOnly) {
@@ -129,7 +82,9 @@ function scoreTierLabel(points: number, baseAttackScore: number, shutoutMaxAttac
 function Item({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
   return (
     <div className="flex flex-col leading-tight" data-testid={testId}>
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-100/70">{label}</span>
+      <span className="hidden text-[10px] font-semibold uppercase tracking-wide text-emerald-100/70 sm:block" data-item-label>
+        {label}
+      </span>
       <span className="font-semibold text-white">{children}</span>
     </div>
   );
@@ -144,6 +99,8 @@ export interface StatusBarProps {
   historyOpen?: boolean;
   historyCount?: number;
   onToggleHistoryEnabled?: (allow: boolean) => void;
+  /** Move history, dropped down as an overlay under the History button. */
+  historyPanel?: ReactNode;
 }
 
 export function StatusBar({
@@ -155,12 +112,12 @@ export function StatusBar({
   historyOpen = false,
   historyCount,
   onToggleHistoryEnabled,
+  historyPanel,
 }: StatusBarProps) {
   const [muted, setMuted] = useState(() => sfx.isMuted());
   const [mobileDetails, setMobileDetails] = useState(false);
   const zhOnly = useChineseOnly();
   const trumpSuit = view.trumpSuit;
-  const turnName = view.turn === null ? "—" : playerDisplayName(meta, view.turn, zhOnly);
   const open = isDealUpForGrabs(view);
   const base = view.rules.baseAttackScore;
   const maxBar = base * 2;
@@ -185,11 +142,11 @@ export function StatusBar({
 
   return (
     <header
-      className="pointer-events-none relative z-20 flex shrink-0 flex-wrap items-start justify-between gap-1.5 px-2 pt-2 sm:flex-nowrap text-xs sm:gap-3 sm:px-5 sm:pt-4 sm:text-sm"
+      className={`pointer-events-none relative ${mobileDetails ? "z-50" : "z-20"} flex shrink-0 flex-nowrap items-start justify-between gap-1.5 px-2 pt-2 text-xs sm:gap-3 sm:px-5 sm:pt-4 sm:text-sm`}
       data-testid="status-bar"
     >
       {/* Top-left HUD island: match context + language/audio controls */}
-      <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-2xl border border-white/15 bg-black/45 px-2.5 py-1.5 shadow-xl backdrop-blur-md sm:gap-x-3.5 sm:gap-y-1.5 sm:px-3.5 sm:py-2">
+      <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-2xl border border-white/15 bg-black/55 px-2.5 py-1.5 shadow-xl sm:bg-black/45 sm:backdrop-blur-md sm:gap-x-3.5 sm:gap-y-1.5 sm:px-3.5 sm:py-2">
         <Item label={<Bi zh="主" en="Trump" zhOnly={zhOnly} placement="bottom" />} testId="status-trump">
           {trumpSuit ? (
             <span className={`rounded bg-white px-1.5 ${isRedSuit(trumpSuit) ? "text-red-600" : "text-slate-900"}`}>
@@ -198,17 +155,17 @@ export function StatusBar({
             </span>
           ) : (
             <span className="text-white/70">—</span>
-          )}{" "}
-          <span className="hidden text-xs font-normal text-emerald-100/80 sm:inline">
-            <TrumpSource view={view} meta={meta} zhOnly={zhOnly} />
-          </span>
+          )}
         </Item>
 
         <Item label={<Bi zh="级牌" en="Level" zhOnly={zhOnly} placement="bottom" />} testId="status-level">
           <Zh placement="bottom">打</Zh> {view.levelRank}
         </Item>
 
-        <div className={`${mobileDetails ? "flex" : "hidden"} basis-full flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 sm:contents sm:pt-0`}>
+        <div
+          className={`${mobileDetails ? "flex" : "hidden"} absolute inset-x-2 top-full z-50 mt-1.5 flex-wrap items-start gap-x-4 gap-y-2.5 rounded-2xl border border-white/20 bg-[#08301c] p-3 text-sm shadow-[0_18px_40px_rgba(0,0,0,0.6)] sm:contents [&_[data-item-label]]:block`}
+          data-testid="mobile-info-sheet"
+        >
           {open ? (
             <Item label={zhOnly ? <Zh placement="bottom">抢庄</Zh> : "Teams"} testId="status-teams">
               <span className="text-amber-200">
@@ -224,23 +181,14 @@ export function StatusBar({
               </span>
             </Item>
           ) : (
-            <>
-              <Item label={<Bi zh="庄家方" en="Defending" zhOnly={zhOnly} placement="bottom" />} testId="status-defending">
-                {teamLabel(view.defendingTeam, zhOnly)} · {zhOnly ? `${view.teamLevels[view.defendingTeam]}级` : `Lv ${view.teamLevels[view.defendingTeam]}`}
-              </Item>
-              <Item label={<Bi zh="抓分方" en="Attacking" zhOnly={zhOnly} placement="bottom" />}>
-                {teamLabel(view.attackingTeam, zhOnly)} · {zhOnly ? `${view.teamLevels[view.attackingTeam]}级` : `Lv ${view.teamLevels[view.attackingTeam]}`}
-              </Item>
-            </>
+            <Item label={zhOnly ? <Zh placement="bottom">你方</Zh> : "Your team"} testId="status-role">
+              {view.defendingTeam === teamOf(view.seat) ? (
+                <span className="text-sky-200">{zhOnly ? <Zh placement="bottom">庄家方</Zh> : "Defending"}</span>
+              ) : (
+                <span className="text-orange-200">{zhOnly ? <Zh placement="bottom">抓分方</Zh> : "Attacking"}</span>
+              )}
+            </Item>
           )}
-
-          <Item label={<Bi zh="庄" en="Dealer" zhOnly={zhOnly} placement="bottom" />} testId="status-dealer">
-            {open ? "—" : playerDisplayName(meta, view.dealer, zhOnly)}
-          </Item>
-
-          <Item label={zhOnly ? <Zh placement="bottom">轮到</Zh> : "Turn"} testId="status-turn">
-            {turnName}
-          </Item>
 
           <Item label={zhOnly ? `第${view.roundNumber}局` : `Round ${view.roundNumber}`}>
             <PhaseBadge phase={view.phase} zhOnly={zhOnly} />
@@ -259,6 +207,40 @@ export function StatusBar({
               "2 decks"
             )}
           </Item>
+
+          {/* Phones: the controls that live in the header on desktop. */}
+          <div className="flex basis-full flex-wrap items-center gap-2 border-t border-white/10 pt-2.5 sm:hidden">
+            <button
+              type="button"
+              onClick={() => toggleChineseOnly()}
+              aria-pressed={zhOnly}
+              className={`btn-xs inline-flex items-center rounded-full border px-3 py-1.5 text-xs ${zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/20"}`}
+            >
+              {zhOnly ? "纯中文 → 中英" : "中英 → 纯中文"}
+            </button>
+            {onOpenLastTrick && hasLastTrick && (
+              <button type="button" className="btn-xs inline-flex items-center rounded-full border border-white/20 px-3 py-1.5 text-xs" onClick={onOpenLastTrick}>
+                <Bi zh="上一轮" en="Last trick" zhOnly={zhOnly} placement="bottom" />
+              </button>
+            )}
+            {onOpenBuriedKitty && hasBuriedKitty && (
+              <button type="button" className="btn-xs inline-flex items-center rounded-full border border-white/20 px-3 py-1.5 text-xs" onClick={onOpenBuriedKitty}>
+                <Bi zh="看底牌" en="Buried kitty" zhOnly={zhOnly} placement="bottom" />
+              </button>
+            )}
+            {onToggleHistoryEnabled && (
+              <button
+                type="button"
+                className="btn-xs inline-flex items-center rounded-full border border-white/20 px-3 py-1.5 text-xs"
+                onClick={() => onToggleHistoryEnabled(!historyEnabled)}
+              >
+                {zhOnly ? (historyEnabled ? "记录开" : "记录关") : historyEnabled ? "Log: On" : "Log: Off"}
+              </button>
+            )}
+            <div className="ml-auto">
+              <CapturedPointsTray view={view} />
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center gap-1 pl-0.5 sm:gap-1.5">
@@ -266,10 +248,13 @@ export function StatusBar({
             type="button"
             onClick={() => setMobileDetails((v) => !v)}
             aria-expanded={mobileDetails}
-            className="btn-xs inline-flex items-center rounded-full border border-white/15 px-2 py-1 text-[11px] sm:hidden"
+            aria-label={mobileDetails ? (zhOnly ? "收起" : "Less info") : zhOnly ? "详情" : "More info"}
+            className={`btn-xs inline-flex h-7 w-7 items-center justify-center rounded-full border p-0 font-serif text-sm font-bold italic sm:hidden ${
+              mobileDetails ? "border-amber-200 bg-amber-300 not-italic text-amber-950" : "border-white/30 bg-white/10 text-white"
+            }`}
             data-testid="mobile-info-toggle"
           >
-            {mobileDetails ? (zhOnly ? "收起" : "Less") : zhOnly ? "详情" : "Info"}
+            {mobileDetails ? "×" : "i"}
           </button>
           <button
             type="button"
@@ -278,7 +263,7 @@ export function StatusBar({
             aria-label={zhOnly ? "Show English labels" : "Hide English labels (Chinese only)"}
             title={zhOnly ? "Showing Chinese only — click to show English" : "Hide English labels (Chinese only)"}
             data-testid="zh-only-toggle"
-            className={`btn-xs inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs ${
+            className={`btn-xs hidden items-center gap-1 rounded-full border px-2 py-1 text-[11px] sm:inline-flex sm:px-2.5 sm:text-xs ${
               zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/15"
             }`}
           >
@@ -304,10 +289,10 @@ export function StatusBar({
 
       {/* Top-right HUD island + floating corner stack (tutorial tips & move history) */}
       <div className="pointer-events-none relative ml-auto flex max-w-full shrink-0 flex-col items-end">
-        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-black/45 px-2.5 py-1.5 shadow-xl backdrop-blur-md sm:gap-2.5 sm:px-3.5 sm:py-2">
-          <div className="flex min-w-[6.75rem] flex-col gap-0.5 rounded-xl bg-amber-300 px-2.5 py-1 leading-tight text-amber-950 shadow sm:min-w-[9.5rem] sm:gap-1 sm:px-3 sm:py-1.5" data-testid="attack-score">
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-black/45 px-1.5 py-1.5 shadow-xl backdrop-blur-md sm:gap-2.5 sm:px-3.5 sm:py-2">
+          <div className="flex min-w-[4.5rem] flex-col gap-0.5 rounded-xl bg-amber-300 px-2 py-1 leading-tight text-amber-950 shadow sm:min-w-[9.5rem] sm:gap-1 sm:px-3 sm:py-1.5" data-testid="attack-score">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wide">
+              <span className="hidden text-[10px] font-bold uppercase tracking-wide sm:inline">
                 {zhOnly ? <Zh placement="bottom">抓分方</Zh> : "Attackers"}
               </span>
               <span className="text-sm font-black leading-none sm:text-base">
@@ -330,7 +315,7 @@ export function StatusBar({
             </div>
           </div>
 
-          <div className={mobileDetails ? "block" : "hidden sm:block"}>
+          <div className="hidden sm:block">
             <CapturedPointsTray view={view} />
           </div>
 
@@ -339,7 +324,7 @@ export function StatusBar({
               {onOpenLastTrick && hasLastTrick && (
                 <button
                   type="button"
-                  className="btn-xs inline-flex items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-xs"
+                  className="btn-xs hidden items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-xs sm:inline-flex"
                   onClick={onOpenLastTrick}
                   data-testid="last-trick-button"
                 >
@@ -349,7 +334,7 @@ export function StatusBar({
               {onOpenBuriedKitty && hasBuriedKitty && (
                 <button
                   type="button"
-                  className="btn-xs inline-flex items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-xs"
+                  className="btn-xs hidden items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-xs sm:inline-flex"
                   onClick={onOpenBuriedKitty}
                   data-testid="buried-kitty-button"
                 >
@@ -359,14 +344,16 @@ export function StatusBar({
               {onOpenHistory && historyEnabled && (
                 <button
                   type="button"
-                  className={`btn-xs inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                  aria-label={zhOnly ? "牌局记录" : "Move history"}
+                  className={`btn-xs inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs sm:px-2.5 ${
                     historyOpen ? "border-amber-300/60 bg-amber-400/20 text-amber-100" : "border-white/15"
                   }`}
                   onClick={onOpenHistory}
                   aria-expanded={historyOpen}
                   data-testid="history-button"
                 >
-                  {zhOnly ? <Zh placement="bottom">牌局记录</Zh> : "History"}
+                  <HistoryIcon />
+                  <span className="hidden sm:inline">{zhOnly ? <Zh placement="bottom">牌局记录</Zh> : "History"}</span>
                   {historyCount !== undefined && historyCount > 0 && (
                     <span className="rounded-full bg-white/20 px-1.5 text-[10px] font-bold">{historyCount}</span>
                   )}
@@ -378,7 +365,7 @@ export function StatusBar({
               {onToggleHistoryEnabled && (
                 <button
                   type="button"
-                  className={`btn-xs inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] ${
+                  className={`btn-xs hidden items-center gap-1 rounded-full border px-2 py-1 text-[11px] sm:inline-flex ${
                     historyEnabled ? "border-emerald-300/35 text-emerald-100" : "border-white/15 text-white/60"
                   }`}
                   onClick={() => onToggleHistoryEnabled(!historyEnabled)}
@@ -399,8 +386,17 @@ export function StatusBar({
             </div>
           )}
         </div>
+        {historyPanel && <div className="pointer-events-auto absolute right-0 top-full z-40 mt-2 w-80">{historyPanel}</div>}
       </div>
     </header>
+  );
+}
+
+function HistoryIcon() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <path d="M4 5.5h12M4 10h12M4 14.5h8" />
+    </svg>
   );
 }
 

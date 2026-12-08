@@ -1,10 +1,20 @@
 import { useState, type FormEvent } from "react";
-import { MAX_NAME_LENGTH, normalizeDisplayName, normalizeRoomCode, ROOM_CODE_LENGTH } from "@shengji/shared";
+import { AVATAR_OPTION_COUNTS, MAX_NAME_LENGTH, normalizeDisplayName, normalizeRoomCode, parseAvatar, ROOM_CODE_LENGTH, type Avatar } from "@shengji/shared";
 import type { OnlineSession, SessionState } from "../client/OnlineSession";
 import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
 import { Zh } from "./Zh";
+import { DEFAULT_AVATAR, FACE_NAMES, HAIR_NAMES, PlayerAvatar, SHIRT_COLORS, SKIN_TONES } from "./Avatar";
 
 const NAME_KEY = "shengji:name";
+const AVATAR_KEY = "shengji:avatar";
+
+function initialAvatar(): Avatar {
+  try {
+    return parseAvatar(JSON.parse(localStorage.getItem(AVATAR_KEY) ?? "null")) ?? DEFAULT_AVATAR;
+  } catch {
+    return DEFAULT_AVATAR;
+  }
+}
 
 function initialName(): string {
   try {
@@ -29,6 +39,7 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
   const zhOnly = useChineseOnly();
   const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialCode);
+  const [avatar, setAvatar] = useState(initialAvatar);
   const [busy, setBusy] = useState<"create" | "join" | "tutorial" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,6 +50,7 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
   const remember = () => {
     try {
       localStorage.setItem(NAME_KEY, name.trim());
+      localStorage.setItem(AVATAR_KEY, JSON.stringify(avatar));
     } catch {
       // Name memory is a convenience only.
     }
@@ -49,7 +61,11 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
     setBusy(kind);
     remember();
     const response =
-      kind === "create" ? await session.create(name) : kind === "join" ? await session.join(name, code) : await session.tutorial(validName ? name : "");
+      kind === "create"
+        ? await session.create(name, avatar)
+        : kind === "join"
+          ? await session.join(name, code, avatar)
+          : await session.tutorial(validName ? name : "", avatar);
     setBusy(null);
     if (!response.ok) setError(response.error.message);
   };
@@ -112,6 +128,16 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
       )}
 
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-black/25 p-5 shadow-xl">
+        <div className="flex items-center gap-4">
+          <PlayerAvatar avatar={avatar} className="h-24 w-24 drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)] sm:h-28 sm:w-28" />
+          <div className="min-w-0 flex-1 space-y-1.5" data-testid="avatar-editor">
+            <AvatarSlider label={zhOnly ? "表情" : "Face"} part="face" avatar={avatar} onChange={setAvatar} valueLabel={(i) => (zhOnly ? FACE_NAMES[i]!.zh : FACE_NAMES[i]!.en)} />
+            <AvatarSlider label={zhOnly ? "肤色" : "Skin"} part="skin" avatar={avatar} onChange={setAvatar} swatch={(i) => SKIN_TONES[i]!} />
+            <AvatarSlider label={zhOnly ? "发型" : "Hair"} part="hair" avatar={avatar} onChange={setAvatar} valueLabel={(i) => (zhOnly ? HAIR_NAMES[i]!.zh : HAIR_NAMES[i]!.en)} />
+            <AvatarSlider label={zhOnly ? "上衣" : "Shirt"} part="shirt" avatar={avatar} onChange={setAvatar} swatch={(i) => SHIRT_COLORS[i]!} />
+          </div>
+        </div>
+
         <label className="block">
           <span className="mb-1 block text-sm font-semibold">{zhOnly ? "昵称" : "Display name"}</span>
           <input
@@ -184,6 +210,44 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
         </button>
       )}
     </Centered>
+  );
+}
+
+function AvatarSlider({
+  label,
+  part,
+  avatar,
+  onChange,
+  valueLabel,
+  swatch,
+}: {
+  label: string;
+  part: keyof Avatar;
+  avatar: Avatar;
+  onChange: (next: Avatar) => void;
+  valueLabel?: (index: number) => string;
+  swatch?: (index: number) => string;
+}) {
+  const value = avatar[part];
+  return (
+    <label className="grid grid-cols-[3rem_1fr_3.75rem] items-center gap-2 text-xs font-semibold text-emerald-50/90">
+      <span>{label}</span>
+      <input
+        type="range"
+        min={0}
+        max={AVATAR_OPTION_COUNTS[part] - 1}
+        step={1}
+        value={value}
+        onChange={(e) => onChange({ ...avatar, [part]: Number(e.target.value) })}
+        className="avatar-range w-full"
+        data-testid={`avatar-${part}`}
+      />
+      {swatch ? (
+        <span className="h-4 w-4 justify-self-end rounded-full ring-2 ring-white/40" style={{ background: swatch(value) }} aria-hidden />
+      ) : (
+        <span className="truncate text-right font-normal text-white/70">{valueLabel?.(value)}</span>
+      )}
+    </label>
   );
 }
 

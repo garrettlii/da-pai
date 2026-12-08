@@ -11,6 +11,7 @@
 import { io, type Socket } from "socket.io-client";
 import type { DeckMode } from "@shengji/game-engine";
 import type {
+  Avatar,
   ClientToServerEvents,
   EmojiReaction,
   GameUpdate,
@@ -120,17 +121,17 @@ export class OnlineSession {
 
   // ---- room actions ------------------------------------------------------
 
-  async create(name: string): Promise<JoinResponse> {
-    return this.adopt(await this.ack<JoinResponse>("room:create", { name }));
+  async create(name: string, avatar?: Avatar): Promise<JoinResponse> {
+    return this.adopt(await this.ack<JoinResponse>("room:create", { name, avatar }));
   }
 
-  async join(name: string, code: string): Promise<JoinResponse> {
-    return this.adopt(await this.ack<JoinResponse>("room:join", { name, code }));
+  async join(name: string, code: string, avatar?: Avatar): Promise<JoinResponse> {
+    return this.adopt(await this.ack<JoinResponse>("room:join", { name, code, avatar }));
   }
 
   /** A private one-deck practice game against three bots, with coaching. */
-  async tutorial(name: string): Promise<JoinResponse> {
-    return this.adopt(await this.ack<JoinResponse>("room:tutorial", { name }));
+  async tutorial(name: string, avatar?: Avatar): Promise<JoinResponse> {
+    return this.adopt(await this.ack<JoinResponse>("room:tutorial", { name, avatar }));
   }
 
   async leave(): Promise<void> {
