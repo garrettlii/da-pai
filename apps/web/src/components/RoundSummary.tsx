@@ -22,8 +22,8 @@ function Row({ label, value, strong = false }: { label: React.ReactNode; value: 
   );
 }
 
-function levelChange(before: string, after: string, passedAce: boolean, zhOnly: boolean): string {
-  if (passedAce) return zhOnly ? `${before} → 过A (获胜!)` : `${before} → past A (wins!)`;
+function levelChange(before: string, after: string, won: boolean, zhOnly: boolean): string {
+  if (won) return zhOnly ? `守住A (获胜!)` : `defended A (wins!)`;
   return `${before} → ${after}`;
 }
 
@@ -106,32 +106,28 @@ export function RoundSummary({ view, meta, onContinue, matchOverActions }: Round
         )}
 
         <div className="mt-3 space-y-1 border-t pt-3">
-          <Row label={zhOnly ? "升级基准分" : "Threshold"} value={r.threshold} />
-          <Row
-            label={zhOnly ? "光头 (+2级)" : "Shutout (defenders +2)"}
-            value={r.shutoutMaxAttackScore === 0 ? "0" : `≤ ${r.shutoutMaxAttackScore}`}
-          />
-          {r.defenderLevelsGained > 0 ? (
+          <Row label={zhOnly ? "上台分" : "Take-over threshold"} value={r.threshold} />
+          {r.defendersHeld ? (
             <>
               <Row
                 label={
                   zhOnly ? (
                     <>
-                      <Zh>光头</Zh>！<Zh>庄家方</Zh>升
+                      <Zh>庄家方</Zh>守住，升
                     </>
                   ) : (
-                    "Shutout! Defenders gain"
+                    "Defenders held — gain"
                   )
                 }
                 value={`+${r.defenderLevelsGained}`}
                 strong
               />
-              <Row label={defTeamLabel} value={levelChange(r.defendingLevelBefore, r.defendingLevelAfter, r.passedAce, zhOnly)} />
+              <Row label={defTeamLabel} value={levelChange(r.defendingLevelBefore, r.defendingLevelAfter, r.matchWinner !== null, zhOnly)} />
             </>
           ) : (
             <>
-              <Row label={zhOnly ? "升级数" : "Levels gained"} value={`+${r.levelsGained}`} strong />
-              <Row label={atkTeamLabel} value={levelChange(r.attackingLevelBefore, r.attackingLevelAfter, r.passedAce, zhOnly)} />
+              <Row label={zhOnly ? "抓分方上台，升" : "Attackers take over — gain"} value={`+${r.levelsGained}`} strong />
+              <Row label={atkTeamLabel} value={levelChange(r.attackingLevelBefore, r.attackingLevelAfter, false, zhOnly)} />
             </>
           )}
         </div>

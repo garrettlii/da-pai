@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { GamePhase, PlayerGameView } from "@shengji/game-engine";
-import { SUIT_SYMBOL, teamOf } from "@shengji/game-engine";
+import type { GamePhase, PlayerGameView, RuleSet } from "@shengji/game-engine";
+import { roundOutcome, SUIT_SYMBOL, teamOf } from "@shengji/game-engine";
 import type { TableMeta } from "@shengji/shared";
 import { isDealUpForGrabs, isRedSuit, PHASE_LABEL, playerDisplayName, suitName } from "../ui/labels";
 import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
@@ -61,22 +61,14 @@ function PhaseBadge({ phase, zhOnly }: { phase: GamePhase; zhOnly: boolean }) {
   }
 }
 
-function scoreTierLabel(points: number, baseAttackScore: number, shutoutMaxAttackScore: number, zhOnly: boolean): ReactNode {
-  if (points <= shutoutMaxAttackScore) {
-    return zhOnly ? (
-      <>
-        <Zh placement="bottom">光头</Zh> (+2<Zh placement="bottom">级</Zh>)
-      </>
-    ) : (
-      "Shutout (+2 def)"
-    );
+function scoreTierLabel(points: number, rules: RuleSet, zhOnly: boolean): ReactNode {
+  const base = rules.baseAttackScore;
+  const { defendersHeld, levels } = roundOutcome(points, rules);
+  if (defendersHeld) {
+    return zhOnly ? `庄家+${levels}级 · 差${base - points}分上台` : `Def +${levels} · ${base - points} to take over`;
   }
-  if (points < baseAttackScore) {
-    return zhOnly ? `差${baseAttackScore - points}分升1级` : `Need ${baseAttackScore - points} for +1`;
-  }
-  const levels = Math.floor(points / baseAttackScore);
-  const toNext = baseAttackScore - (points % baseAttackScore);
-  return zhOnly ? `+${levels}级 · 差${toNext}分再升` : `+${levels} lvl · ${toNext} to next`;
+  const toNext = base - (points % base);
+  return zhOnly ? `上台+${levels}级 · 差${toNext}分再升` : `Take over +${levels} · ${toNext} to next`;
 }
 
 function Item({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
@@ -123,7 +115,7 @@ export function StatusBar({
   const maxBar = base * 2;
   const pts = view.attackerPoints;
   const progressPct = Math.min(100, Math.max(0, (pts / maxBar) * 100));
-  const tierLabel = scoreTierLabel(pts, base, view.rules.shutoutMaxAttackScore, zhOnly);
+  const tierLabel = scoreTierLabel(pts, view.rules, zhOnly);
   const hasLastTrick = view.completedTricks.length > 0;
   const hasBuriedKitty = Boolean(view.buried && view.buried.length > 0);
   const historyEnabled = meta.allowHistory;
@@ -302,7 +294,7 @@ export function StatusBar({
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-amber-950/20" aria-hidden>
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  pts >= base ? "bg-emerald-700" : pts <= view.rules.shutoutMaxAttackScore ? "bg-rose-700" : "bg-amber-900"
+                  pts >= base ? "bg-emerald-700" : "bg-amber-900"
                 }`}
                 style={{ width: `${progressPct}%` }}
               />

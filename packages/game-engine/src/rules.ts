@@ -5,6 +5,11 @@
 
 export type DeckMode = "one-deck" | "two-deck";
 
+export interface DefenderTier {
+  maxAttackScore: number;
+  levels: number;
+}
+
 export interface RuleSet {
   deckMode: DeckMode;
   deckCount: 1 | 2;
@@ -16,12 +21,17 @@ export interface RuleSet {
   kittySize: number;
   cardsPerPlayer: number;
   totalPoints: number;
-  /** Scoring unit: attackers advance floor(score / baseAttackScore) levels. */
+  /**
+   * Scoring unit: attackers who reach it take over the defense, and gain one
+   * level per further unit (GAMERULES §32).
+   */
   baseAttackScore: number;
-  /** Defender shutout: defenders advance when the final attack score is at or below this. */
-  shutoutMaxAttackScore: number;
-  /** Levels the defenders gain for a shutout. */
-  shutoutDefenderLevels: 2;
+  /**
+   * Levels the defenders gain when they hold the attackers below
+   * baseAttackScore, ascending by maxAttackScore: the first tier with
+   * finalAttackScore <= maxAttackScore applies.
+   */
+  defenderTiers: readonly DefenderTier[];
   /** 抠底: buried point cards always count ×2, regardless of the final trick's shape. */
   kittyPointMultiplier: 2;
   allowPairToOverrideSingleTrump: boolean;
@@ -43,8 +53,10 @@ export const ONE_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 12,
   totalPoints: 100,
   baseAttackScore: 40,
-  shutoutMaxAttackScore: 0,
-  shutoutDefenderLevels: 2,
+  defenderTiers: [
+    { maxAttackScore: 0, levels: 2 },
+    { maxAttackScore: 35, levels: 1 },
+  ],
   kittyPointMultiplier: 2,
   allowPairToOverrideSingleTrump: false,
   allowPairToOverridePairTrump: false,
@@ -65,8 +77,11 @@ export const TWO_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 25,
   totalPoints: 200,
   baseAttackScore: 80,
-  shutoutMaxAttackScore: 40,
-  shutoutDefenderLevels: 2,
+  defenderTiers: [
+    { maxAttackScore: 0, levels: 3 },
+    { maxAttackScore: 35, levels: 2 },
+    { maxAttackScore: 75, levels: 1 },
+  ],
   kittyPointMultiplier: 2,
   allowPairToOverrideSingleTrump: true,
   allowPairToOverridePairTrump: false,

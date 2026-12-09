@@ -24,10 +24,6 @@ export interface TutorialTip {
   tip?: string;
 }
 
-function shutoutText(maxScore: number): string {
-  return maxScore === 0 ? "0 points" : `${maxScore} points or fewer`;
-}
-
 const POINTS_REMINDER = "Points: every 5 is worth 5, every 10 and K is worth 10.";
 
 export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string): TutorialTip {
@@ -44,8 +40,8 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
     ? `Trump, highest first: big joker, small joker, ${level}${SUIT_SYMBOL[view.trumpSuit]}, the other ${level}s, then ${SUIT_NAME[view.trumpSuit]} from A down. Trump beats every other suit.`
     : `Trump will be both jokers, every ${level}, and every card of the trump suit. Trump beats every other suit.`;
   const roleText = defending
-    ? `You and ${partner} are defending: keep 5s, 10s and Ks away from the attackers. Every ${unit} points they collect moves them up a level. Hold them to ${shutoutText(view.rules.shutoutMaxAttackScore)} and your team jumps ${view.rules.shutoutDefenderLevels} levels.`
-    : `You and ${partner} are attacking: win tricks that hold 5s, 10s and Ks. Every ${unit} points you collect moves your team up a level.`;
+    ? `You and ${partner} are defending: keep 5s, 10s and Ks away from the attackers. Hold them under ${unit} points and your team goes up a level and keeps defending; the fewer they get, the more you go up.`
+    : `You and ${partner} are attacking: win tricks that hold 5s, 10s and Ks. Reach ${unit} points and your team takes over the defense; every further ${unit} also moves you up a level.`;
 
   switch (view.phase) {
     case "DEALING_AND_DECLARING": {
@@ -171,16 +167,16 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
       const result = view.roundResult;
       if (!result) break;
       const bonus = result.kittyBonus > 0 ? ` plus ${result.kittyBonus} from the kitty, doubled because they won the last trick (抠底)` : "";
-      const outcome =
-        result.levelsGained > 0
-          ? `That's ${result.levelsGained} level${result.levelsGained > 1 ? "s" : ""} up for Team ${result.attackingTeam}, to ${result.attackingLevelAfter}.`
-          : result.defenderLevelsGained > 0
-            ? `That's a shutout, so the defenders, Team ${result.defendingTeam}, jump ${result.defenderLevelsGained} levels to ${result.defendingLevelAfter}.`
-            : `They needed ${result.threshold} to go up a level, so nobody moves up. Defenders only gain levels by holding the attackers to ${shutoutText(result.shutoutMaxAttackScore)}.`;
+      const plural = (n: number) => `${n} level${n > 1 ? "s" : ""}`;
+      const outcome = result.defendersHeld
+        ? `They needed ${result.threshold} to take over, so the defenders, Team ${result.defendingTeam}, go up ${plural(result.defenderLevelsGained)} to ${result.defendingLevelAfter} and keep defending.`
+        : result.levelsGained > 0
+          ? `That's enough to take over the defense, plus ${plural(result.levelsGained)} up for Team ${result.attackingTeam}, to ${result.attackingLevelAfter}.`
+          : `That's enough for Team ${result.attackingTeam} to take over the defense, at level ${result.attackingLevelAfter}.`;
       return {
         title: "Round over",
         text: `The attackers scored ${result.finalAttackScore}: ${result.capturedPoints} from tricks${bonus}. ${outcome}`,
-        tip: "Teams swap roles every round, so next round the other team defends. The first team to pass Ace wins. Press Continue.",
+        tip: "Defenders keep defending until the attackers reach the threshold. To win the match, a team must successfully defend at Ace. Press Continue.",
       };
     }
     case "MATCH_COMPLETE":

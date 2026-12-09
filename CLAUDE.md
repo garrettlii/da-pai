@@ -63,15 +63,15 @@ After making changes:
 - Failed 甩牌 forces the weakest intact component.
 - If attackers win the final trick, buried point cards count ×2.
 - There are no pair/tractor-specific kitty multipliers.
-- Attackers advance floor(finalAttackScore / scoringUnit) levels.
-- Defender shutout: if attackers finish with 0 (1-deck) or at most 40 (2-deck),
-  defenders advance 2 levels. Otherwise defenders do not advance. A shutout past
-  Ace wins the match.
+- Round outcome on the final attack score (unit U = 40 1-deck, 80 2-deck):
+  below U the defenders hold and keep defending: 1-deck 0 → +2, 5–35 → +1;
+  2-deck 0 → +3, 5–35 → +2, 40–75 → +1. At U or more the attackers take over
+  the defense and gain floor(score / U) − 1 levels.
+- Defenders hold → dealer's partner deals next. Attackers take over → next seat.
 - First round only (抢庄): whoever's declaration sets trump takes the deal and
   their team defends; a 2-deck pair override takes the deal over; nobody
   declaring means a redeal (no kitty reveal in round 1).
-- Teams swap attacking/defending roles after every round.
-- Passing Ace wins the match.
+- Levels cap at Ace. A team wins the match only by holding the defense at Ace.
 
 If anything appears ambiguous, consult GAMERULES.md. Do not silently substitute
 another Sheng Ji variant.

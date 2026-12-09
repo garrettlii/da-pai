@@ -67,7 +67,7 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
   - stealing the first deal (抢庄): the declarer takes the deal, a pair override takes it over, a redeal when nobody declares, and normal rotation from round 2;
   - pairs and tractors (including level-card and joker edge cases) and structural following;
   - one- and two-deck throws, including weakest-component failure;
-  - final-trick ×2 kitty scoring, `floor(score / base)` advancement, the defender shutout, role switching, dealer rotation, and passing Ace;
+  - final-trick ×2 kitty scoring, the advancement ladder, role transitions, dealer rotation, and defending Ace;
   - privacy of `getPlayerView`;
   - complete bot-vs-bot matches with invariant checks.
 
@@ -96,7 +96,7 @@ contexts** (separate localStorage, so four distinct players):
    - Check that only the host can change the mode and that Start stays disabled until four players are seated.
    - Check that each browser holds a distinct, private 12-card hand.
    - Play the full round by clicking cards in the UI. Partway through, one player's tab is closed and reopened; it must reclaim the same seat and hand through the stored token, and the others must see the player go offline and come back.
-   - Check that every browser shows the same round summary, then continue to round 2 and check that the roles swapped.
+   - Check that every browser shows the same round summary, then continue to round 2 and check that the roles and dealer match the summary.
 2. **Two-deck round**: a player declares trump (亮主) through the declaration UI, and the others see the same trump. Only the dealer sees the 8 buried cards. The round is played to the summary.
 
 `e2e/tutorial.spec.ts` plays the tutorial in one browser:
@@ -219,13 +219,20 @@ server checks every opponent's hidden hand:
 **Scoring.**
 - Only the attacking team (抓分方) scores, by winning tricks that contain points.
 - **抠底, capturing the kitty:** if the attackers win the **final trick**, the buried kitty's points count **×2**. There are no pair or tractor multipliers. If the defenders win the final trick, the kitty scores 0.
-- **Advancement:** the attackers advance `floor(finalAttackScore / base)` levels.
-- **Defender shutout:** if the attackers finish with **0** (one deck) or **40 or less** (two decks), the defenders advance **2 levels**. Any other score gives the defenders nothing.
+- **Advancement** (base = 40 one deck, 80 two decks), on the final attack score:
 
-**Role switching.** After **every** round the teams swap roles: the attackers become the
-next defenders, whatever the score. The dealer moves to the next seat, `(dealer + 1) % 4`,
-which is always on the new defending team. Advancing **past Ace** wins the match, whether
-by attacking or by a shutout. Reaching Ace does not.
+  | One deck | Two decks | Result |
+  |---|---|---|
+  | 0 | 0 | defenders +2 (one deck) / +3 (two decks), keep defending |
+  | 5–35 | 5–35 | defenders +1 / +2, keep defending |
+  | — | 40–75 | defenders +1, keep defending |
+  | 40–75 | 80–155 | attackers take over the defense, no level change |
+  | each further 40 | each further 80 | attackers +1 more |
+
+**Roles and dealer.** Defenders keep defending until the attackers reach the base. If the
+defenders hold, the deal passes to the dealer's partner, `(dealer + 2) % 4`. If the attackers
+take over, it moves to the next seat, `(dealer + 1) % 4`, on the new defending team.
+**Levels cap at Ace.** A team wins the match only by holding the defense while at Ace.
 
 ### Terminology
 
@@ -252,7 +259,7 @@ by attacking or by a shutout. Reaching Ace does not.
 
 These follow `GAMERULES.md`. Where it was silent or ambiguous, the choice is listed here.
 
-1. **Passing Ace (contradiction in §35).** The spec's example says "Q + 2 → match victory", but Q + 2 lands exactly on A, and the same section says "K + 1 → A, match continues". The implementation follows the stated principle: **only advancing past Ace wins**. So Q + 2 reaches A and play continues; Q + 3, K + 2, and A + 1 win. This one-line policy lives in `advanceLevel` (`levels.ts`).
+1. **Winning at Ace.** Advancement caps at A (`advanceLevel` in `levels.ts`). Only defenders who hold while at A win the match (`endRound` in `game.ts`); extra levels past A are discarded, and attackers who take over at A must then defend it.
 2. **Dealing and leading.**
    - Cards are dealt one at a time, counter-clockwise, **starting with the dealer**, and the last 6 or 8 cards form the kitty. The dealer leads the first trick.
    - In the first round (抢庄) dealing starts at North, and taking the deal does not change who receives the remaining cards.

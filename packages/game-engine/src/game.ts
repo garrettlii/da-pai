@@ -19,7 +19,7 @@
  *   TRUMP_FINALIZATION: pair overrides allowed until all four pass or the
  *        server finalizes (timeout).
  *   → dealer picks up the kitty → DEALER_BURY → PLAYING → ROUND_SCORING
- *   → START_NEXT_ROUND (roles swap) … → MATCH_COMPLETE.
+ *   → START_NEXT_ROUND (roles swap only if the attackers took over) … → MATCH_COMPLETE.
  *
  * House-rule interpretations not spelled out in GAMERULES.md (documented in
  * README): cards are dealt starting with the dealer (North while the first
@@ -34,7 +34,7 @@ import { advanceLevel } from "./levels.js";
 import type { TrumpContext } from "./ranking.js";
 import { shuffle, type Rng } from "./rng.js";
 import { getRuleSet, type DeckMode, type RuleSet } from "./rules.js";
-import { defenderLevelsAdvanced, kittyScore, levelsAdvanced, nextDealer } from "./scoring.js";
+import { kittyScore, nextDealer, roundOutcome } from "./scoring.js";
 import { nextSeat, otherTeam, seatAfter, teamOf, type Seat, type Team } from "./seats.js";
 import type { CompletedTrick, GameState, RoundResult, RoundState, TrumpResolution } from "./state.js";
 import { evaluateThrow } from "./throws.js";
@@ -435,12 +435,14 @@ function endRound(state: GameState, finalTrick: CompletedTrick, events: Events):
   const attackersWonFinalTrick = finalTrick.attackersWon;
   const kitty = kittyScore(round.buried, attackersWonFinalTrick, state.rules);
   const finalAttackScore = round.attackerPoints + kitty.bonus;
-  const gained = levelsAdvanced(finalAttackScore, state.rules.baseAttackScore);
+  const { defendersHeld, levels } = roundOutcome(finalAttackScore, state.rules);
+  const gained = defendersHeld ? 0 : levels;
   const advance = advanceLevel(state.teamLevels[attackers], gained);
   state.teamLevels[attackers] = advance.to;
-  const defenderAdvance = advanceLevel(state.teamLevels[state.defendingTeam], defenderLevelsAdvanced(finalAttackScore, state.rules));
+  const defenderAdvance = advanceLevel(state.teamLevels[state.defendingTeam], defendersHeld ? levels : 0);
   state.teamLevels[state.defendingTeam] = defenderAdvance.to;
-  const matchWinner = advance.passedAce ? attackers : defenderAdvance.passedAce ? state.defendingTeam : null;
+  // Must defend Ace: only defenders who hold while at A win the match.
+  const matchWinner = defendersHeld && defenderAdvance.from === "A" ? state.defendingTeam : null;
   const result: RoundResult = {
     roundNumber: state.roundNumber,
     dealer: state.dealer,
@@ -457,17 +459,16 @@ function endRound(state: GameState, finalTrick: CompletedTrick, events: Events):
     kittyBonus: kitty.bonus,
     finalAttackScore,
     threshold: state.rules.baseAttackScore,
-    shutoutMaxAttackScore: state.rules.shutoutMaxAttackScore,
+    defendersHeld,
     levelsGained: gained,
     attackingLevelBefore: advance.from,
     attackingLevelAfter: advance.to,
     defenderLevelsGained: defenderAdvance.levelsGained,
     defendingLevelBefore: defenderAdvance.from,
     defendingLevelAfter: defenderAdvance.to,
-    passedAce: matchWinner !== null,
-    nextDefendingTeam: attackers,
-    nextAttackingTeam: state.defendingTeam,
-    nextDealer: nextDealer(state.dealer),
+    nextDefendingTeam: defendersHeld ? state.defendingTeam : attackers,
+    nextAttackingTeam: defendersHeld ? attackers : state.defendingTeam,
+    nextDealer: nextDealer(state.dealer, defendersHeld),
     matchWinner,
   };
   round.result = result;
@@ -488,9 +489,9 @@ function handleNextRound(state: GameState, ctx: CommandContext, events: Events):
   if (state.phase !== "ROUND_SCORING") return wrongPhase(state);
   const deck = resolveDeck(state.rules, ctx.deck, ctx.rng);
   if (!Array.isArray(deck)) return deck;
-  // Roles swap after every round: the old attackers defend at their (possibly advanced) level.
-  state.defendingTeam = otherTeam(state.defendingTeam);
-  state.dealer = nextDealer(state.dealer);
+  const result = state.round.result as RoundResult;
+  state.defendingTeam = result.nextDefendingTeam;
+  state.dealer = result.nextDealer;
   state.levelRank = state.teamLevels[state.defendingTeam];
   state.roundNumber++;
   state.round = newRound(state.rules, deck, state.dealer, false);

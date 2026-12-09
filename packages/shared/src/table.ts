@@ -401,7 +401,9 @@ export class GameTable {
     if (s.phase === "DEALER_BURY" || s.phase === "PLAYING") {
       seat = s.round.turn;
     } else if (s.phase === "TRUMP_FINALIZATION") {
-      seat = SEATS.find((x) => this.botSeats.has(x) && !s.round.finalizationPasses.includes(x)) ?? null;
+      // Human-first tables (tutorial) leave the whole first-round last call to the human; bots take the deal when it closes.
+      const humanFirst = s.round.trump === null && this.botDealDeclare.declareChance === 0;
+      seat = humanFirst ? null : (SEATS.find((x) => this.botSeats.has(x) && !s.round.finalizationPasses.includes(x)) ?? null);
     }
     if (seat === null || !this.botSeats.has(seat)) {
       this.clearTimer("bot");

@@ -109,6 +109,27 @@ describe("GameTable", () => {
       expect([s.roundNumber, s.round.redeals, s.round.dealtCount]).toEqual([1, 1, 0]);
     });
 
+    it("human-first tables (tutorial) give the human the whole last call; bots take the deal when it closes", () => {
+      const scheduler = new ManualScheduler();
+      const initialDeck = arrangeDeck({ deckMode: "one-deck", dealer: 0, hands: { 0: parseCards("2H"), 1: parseCards("2S") }, kitty: parseCards("2C 2D") });
+      const t = new GameTable({
+        deckMode: "one-deck",
+        rng: createSeededRng("steal"),
+        botSeats: [1, 2, 3],
+        timing: DEFAULT_TIMING,
+        scheduler,
+        initialDeck,
+        botDeclareChanceDuringDeal: 0,
+      });
+      t.start();
+      for (let i = 0; i < 1000 && t.getState().phase === "DEALING_AND_DECLARING"; i++) scheduler.step();
+      expect(t.getState().phase).toBe("TRUMP_FINALIZATION");
+      scheduler.advance(DEFAULT_TIMING.finalizationWindowMs - 1);
+      expect(t.getState().round.trump).toBeNull();
+      scheduler.advance(1);
+      expect(t.getState()).toMatchObject({ phase: "DEALER_BURY", dealer: 1 });
+    });
+
     it("an all-bot instant table never gets stuck redealing", () => {
       const { t, scheduler } = table([...SEATS]);
       t.start();

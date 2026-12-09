@@ -296,9 +296,7 @@ Defending team level = 6
 → all 6s are level cards
 ```
 
-A team wins the match when advancement takes it **past Ace**.
-
-Reaching Ace alone does not immediately end the match.
+Levels cap at Ace. A team wins the match by **successfully defending at Ace** (§35).
 
 ---
 
@@ -1075,12 +1073,8 @@ This is true in both one-deck and two-deck modes.
 
 # 32. Round scoring
 
-This house rule intentionally differs from common Wikipedia scoring tables.
-
-Do NOT give the defending team level advancement because the attacking team scored poorly.
-The one exception is the defender shutout below, a house rule added by the project owner.
-
-Use:
+Traditional 拖拉机 scoring, adopted by the project owner (replacing the earlier
+every-round role swap and defender shutout).
 
 ```ts
 base =
@@ -1091,198 +1085,65 @@ base =
 
 At the end of the round, after possible doubled kitty points:
 
-```text
-attackScore < base:
-    attacking team advances 0 levels
+## Attackers below base: defenders hold
 
-base <= attackScore < 2×base:
-    attacking team advances 1 level
-
-2×base <= attackScore < 3×base:
-    attacking team advances 2 levels
-
-3×base <= attackScore < 4×base:
-    attacking team advances 3 levels
-
-...and so on
-```
-
-Equivalent algorithm:
-
-```ts
-const levelsAdvanced = Math.floor(attackScore / base);
-```
-
-Examples:
-
-## Two decks
+The defending team keeps defending and advances:
 
 ```text
-0–75 points   → +0
-80–155        → +1
-160–235       → +2
-240–315       → +3
-...
+ONE_DECK:  0      → defenders +2
+           5–35   → defenders +1
+
+TWO_DECK:  0      → defenders +3
+           5–35   → defenders +2
+           40–75  → defenders +1
 ```
 
-So reaching `160` means the attackers effectively **skip a level**.
+Every score below base gives the defenders at least +1.
 
-Example:
+## Attackers at base or more: attackers take over
+
+The attacking team becomes the next defending team and advances
+`floor(attackScore / base) - 1` levels:
 
 ```text
-attackers are at level 5
-score = 160
+ONE_DECK:  40–79    → take over, +0
+           80–119   → take over, +1
+           120–159  → take over, +2
 
-5 → 7
+TWO_DECK:  80–159   → take over, +0
+           160–239  → take over, +1
+           240–319  → take over, +2
 ```
 
-## One deck
-
-```text
-0–35 points   → +0
-40–75         → +1
-80–115        → +2
-120–155       → +3
-...
-```
-
-So reaching `80` means the attackers skip a level.
-
-Example:
-
-```text
-attackers are at level 5
-score = 80
-
-5 → 7
-```
-
-Point totals naturally occur in increments of 5.
-
-## Defender shutout (house rule, added by the project owner)
-
-If the defenders hold the attackers to almost nothing, the **defending team** jumps
-**2 levels**, mirroring the attackers' 2-level jump:
-
-```text
-ONE_DECK:  finalAttackScore = 0    → defenders +2
-TWO_DECK:  finalAttackScore <= 40  → defenders +2
-any other score                    → defenders +0
-```
-
-```ts
-const defenderLevels =
-  finalAttackScore <= (deckMode === "one-deck" ? 0 : 40) ? 2 : 0;
-```
-
-- Use the final attack score, after any doubled kitty points.
-- There is no 1-level defender advance. In one-deck mode, 5–35 points gives the
-  defenders nothing, and so does 45–75 in two-deck mode.
-- A shutout score is always below the base threshold, so at most one team advances
-  in a round.
-- Roles still switch afterwards (§33). The shutout team attacks next round at its
-  new level.
-- A shutout that takes the defenders past Ace wins the match (§35).
+Only one team advances in a round. Point totals occur in increments of 5.
 
 Examples:
 
 ```text
-two decks, Team A defending at level 5
-attackers score 40
-→ Team A advances 5 → 7
-
-one deck, Team A defending at level 9
-attackers score 5
-→ nobody advances
+one deck, both teams at 2, Team A defending
+attackers score 35 → Team A 2 → 3, Team A defends again
+attackers score 40 → Team B defends next at 2
+attackers score 80 → Team B defends next at 3
 ```
 
 ---
 
-# 33. Team roles after every round
+# 33. Team roles
 
-The two teams switch roles after each round.
+Defenders keep defending while they hold the attackers below base.
 
-The current **attacking team becomes the defending team for the next round**.
-
-The current **defending team becomes the attacking team**.
-
-This happens whether or not the attackers reached the base threshold.
-
-The only question is which team's level, if either, increased before the roles switch.
-
-Example:
-
-```text
-Team A defending at level 6
-Team B attacking at level 4
-
-Team B scores 55 in two-deck mode.
-
-55 < 80
-→ Team B gets no level increase.
-→ Team B remains level 4.
-
-Next round:
-Team B is defending at level 4.
-Team A is attacking.
-```
-
-Another example:
-
-```text
-Team B scores 170.
-
-170 >= 160
-→ Team B advances two levels.
-4 → 6.
-
-Next round:
-Team B defends at level 6.
-Team A attacks.
-```
-
-Shutout example:
-
-```text
-Team A defending at level 6
-Team B attacking at level 4
-
-Team B scores 30 in two-deck mode.
-
-30 <= 40
-→ Team A advances two levels.
-6 → 8.
-
-Next round:
-Team B defends at level 4.
-Team A attacks at level 8.
-```
-
-This role-switch behavior is authoritative.
-
-Do not implement the more common rule where successful defenders remain defenders and advance.
+Roles switch only when the attackers reach base: the attackers become the next
+defending team at their (possibly advanced) level, and the old defenders attack.
 
 ---
 
 # 34. Dealer transition
 
-Because teams switch roles every round, the dealer must move to the opposing partnership.
-
-Default deterministic rule:
-
 ```ts
-nextDealer = (currentDealer + 1) % 4;
+nextDealer = defendersHeld
+  ? (currentDealer + 2) % 4   // the dealer's partner
+  : (currentDealer + 1) % 4;  // next seat counter-clockwise, on the new defending team
 ```
-
-With the defined seat order, this moves the deal counter-clockwise to a player on the other team.
-
-Thus:
-
-```text
-North → West → South → East → North
-```
-
-This also guarantees that the next dealer belongs to the new defending team.
 
 Keep this function isolated so dealer rotation can be changed later if needed.
 
@@ -1297,29 +1158,23 @@ team is fixed in advance. Everyone races to show a 2:
   deal. Reinforcing your own single into a pair keeps the deal.
 - If nobody declares by the end of dealing (after a short last call), shuffle
   and redeal. There is no 翻底牌 in the first round.
-- From round 2 on, the dealer rotates as above.
+- From round 2 on, the dealer moves as above.
 
 ---
 
 # 35. Match victory
 
-Apply advancement before starting the next round.
+Levels cap at Ace. Any advancement that would go past A stops at A.
 
-If level advancement takes either team past Ace (attackers by score, or defenders by a shutout):
-
-```text
-that team wins the match immediately
-```
-
-Examples:
+A team wins the match when it **defends at level A and holds** (attackers score
+below base). Attackers cannot win by scoring; if they take over, they defend
+next round at their capped level.
 
 ```text
-K + 1 → A
-match continues
-
-A + 1 → match victory
-
-Q + 2 → match victory
+K + 1 → A, match continues
+Q + 3 → A, match continues
+defending at A, attackers score below base → defenders win
+defending at A, attackers reach base → attackers take over, A team stays at A
 ```
 
 ---
@@ -1652,8 +1507,8 @@ For one deck, display threshold `40`.
 
 For two decks, display threshold `80`.
 
-After a defender shutout, show the defending team's gain instead, e.g.
-`Shutout! Defenders gain: +2` and `Team A: 6 → 8`.
+When the defenders hold, show their gain instead, e.g.
+`Defenders held — gain: +1` and `Team A: 6 → 7`.
 
 If attackers win the final trick, reveal the final buried kitty visually and show:
 
@@ -1907,46 +1762,24 @@ Test:
 
 Test:
 
-```ts
-levelsAdvanced === Math.floor(score / baseScore)
-```
-
-Test the defender shutout:
-
-```text
-one deck:  0 → defenders +2, 5 → +0
-two decks: 40 → defenders +2, 45 → +0
-judged after the doubled kitty
-a shutout past Ace wins the match
-```
+Test the full §32 ladder for both modes, judged after the doubled kitty.
 
 ---
 
-## Role switch
+## Role transitions
 
-After every round:
-
-```text
-old attackers → new defenders
-old defenders → new attackers
-```
-
-Test this both when attackers:
-
-- fail the threshold
-- hit the threshold
-- skip a level
+Test that defenders who hold keep defending and the dealer passes to the
+partner, and that attackers who reach base take over with the dealer moving to
+the next seat.
 
 ---
 
 ## Match victory
 
-Test advancement:
-
 ```text
-K + 1 → A
-A + 1 → win
-Q + 2 → win
+K + 1 → A, continues
+defending at A and holding → win
+attackers cannot pass A by scoring
 ```
 
 ---
@@ -2231,17 +2064,12 @@ kitty point cards are always ×2.
 
 No pair/tractor-specific kitty multiplier.
 
-Scoring:
-attackers gain floor(score / baseScore) levels.
+Scoring (§32):
+below base → defenders hold, keep defending, and advance
+  (1-deck: 0 → +2, 5–35 → +1; 2-deck: 0 → +3, 5–35 → +2, 40–75 → +1).
+base or more → attackers take over and gain floor(score / base) - 1 levels.
 
-Defender shutout:
-1-deck: attackers score 0 → defenders gain 2 levels.
-2-deck: attackers score 40 or less → defenders gain 2 levels.
-Otherwise defenders do NOT gain levels.
-
-After every round:
-attackers become defenders.
-defenders become attackers.
+Levels cap at Ace; defending Ace successfully wins.
 
 Next defender's current team level becomes the new level rank.
 ```
@@ -2373,10 +2201,9 @@ The project is complete when:
 - failed throws force the weakest component;
 - attack points are correct;
 - final-trick kitty points are doubled exactly once;
-- level advancement follows `floor(score / baseScore)`;
-- a defender shutout (0 with one deck, ≤ 40 with two) gives the defenders +2;
-- roles switch after every round;
-- advancing past Ace wins;
+- level advancement follows the §32 ladder;
+- roles switch only when the attackers reach base;
+- defending Ace successfully wins;
 - hidden information never leaks;
 - reconnect restores the player's correct hand;
 - room codes work;

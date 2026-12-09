@@ -63,14 +63,13 @@ export async function viewOf(page: Page): Promise<PlayerGameView | null> {
   return page.evaluate(() => window.__SHENGJI_VIEW__ ?? null);
 }
 
+/** Makes the hand selection exactly `cardIds`. A rejected play (e.g. a failed throw) leaves its cards selected. */
 async function clickCards(page: Page, cardIds: string[]): Promise<void> {
-  for (const id of cardIds) {
-    const card = page.locator(`[data-card-id="${id}"]`);
-    // A hovered hand card is raised (hover:z-40) over its neighbours; park the mouse so it can't block this click.
-    await page.mouse.move(0, 0);
-    await card.click();
-    await expect(card).toHaveAttribute("aria-pressed", "true");
-  }
+  const pressed = await page.locator('[data-card-id][aria-pressed="true"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-card-id")!));
+  const toggle = [...pressed.filter((id) => !cardIds.includes(id)), ...cardIds.filter((id) => !pressed.includes(id))];
+  for (const id of toggle) await clickHandCard(page, id);
+  for (const id of cardIds) await expect(page.locator(`[data-card-id="${id}"]`)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-card-id][aria-pressed="true"]')).toHaveCount(cardIds.length);
 }
 
 /**
@@ -159,9 +158,41 @@ export async function playUntil(
 
 /** Declare the way a player does: select the level card(s) in the hand, then press the action-bar Declare button. */
 export async function declareFromHand(page: Page, option: { kind: string; suit: string; cards: readonly { id: string }[] }): Promise<void> {
-  for (const card of option.cards) {
-    await page.mouse.move(0, 0); // see clickCards: a hovered card would cover the next one
-    await page.locator(`[data-card-id="${card.id}"]`).click({ timeout: 2000 });
-  }
+  for (const card of option.cards) await clickHandCard(page, card.id, 2000);
   await page.getByTestId(`declare-${option.kind}-${option.suit}`).click({ timeout: 2000 });
+}
+
+/**
+ * Click a hand card the way a player does: somewhere it is actually showing. The fan overlaps, rotates and arches
+ * cards, so a fixed point (even the centre) can sit under a neighbour. Park the mouse first: a hovered card is raised
+ * (hover:z-40) over its neighbours.
+ */
+export async function clickHandCard(page: Page, id: string, timeout = 20_000): Promise<void> {
+  const card = page.locator(`[data-card-id="${id}"]`);
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(200); // let the un-hovered card's 150ms lift/ripple transition settle before measuring
+    await expect(card).toBeVisible({ timeout: Math.max(1, deadline - Date.now()) });
+    // Viewport coordinates: Playwright's `position` is relative to the (rotated) element's own corner, not its bounding box.
+    const point = await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      for (let y = r.top + 6; y < r.bottom - 4; y += 6) {
+        for (let x = r.left + 4; x < r.right - 4; x += 4) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && el.contains(hit)) return { x, y, pressed: el.getAttribute("aria-pressed") };
+        }
+      }
+      return null;
+    });
+    if (point) {
+      await page.mouse.click(point.x, point.y);
+      // A click toggles selection; if it didn't, the fan re-laid out (kitty picked up, cards dealt) under the pointer: re-measure.
+      const toggled = await expect(card)
+        .not.toHaveAttribute("aria-pressed", point.pressed ?? "", { timeout: 1_000 })
+        .then(() => true, () => false);
+      if (toggled) return;
+    }
+    if (Date.now() >= deadline) throw new Error(`clickHandCard: could not click ${id}`);
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSuit, totalPoints, type GameState } from "../src/index.js";
+import { isSuit, roundOutcome, totalPoints, type GameState } from "../src/index.js";
 import { allCardLocations, simulateMatch } from "./simulate.js";
 
 function checkInvariants(state: GameState): void {
@@ -26,8 +26,9 @@ function checkRoundTotals(state: GameState): void {
   expect(trickPoints + totalPoints(round.buried)).toBe(state.rules.totalPoints);
   const r = round.result;
   expect(r.finalAttackScore).toBe(r.capturedPoints + r.kittyBonus);
-  expect(r.levelsGained).toBe(Math.floor(r.finalAttackScore / state.rules.baseAttackScore));
-  expect(r.defenderLevelsGained).toBe(r.finalAttackScore <= state.rules.shutoutMaxAttackScore ? 2 : 0);
+  const outcome = roundOutcome(r.finalAttackScore, state.rules);
+  expect(r.defendersHeld).toBe(outcome.defendersHeld);
+  expect(outcome.defendersHeld ? r.defenderLevelsGained : r.levelsGained).toBe(outcome.levels);
   expect(r.kittyBonus).toBe(r.attackersWonFinalTrick ? totalPoints(round.buried) * 2 : 0);
 }
 

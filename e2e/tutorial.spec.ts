@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { getEffectiveSuit } from "../packages/game-engine/src/index.js";
-import { closePlayers, openPlayers, playUntil, viewOf } from "./helpers.js";
+import { clickHandCard, closePlayers, openPlayers, playUntil, viewOf } from "./helpers.js";
 
 test("tutorial: select-and-declare deal steal, coach tips, a rejected play jitters, Enter plays", async ({ browser }) => {
   const players = await openPlayers(browser, ["Learner"]);
@@ -11,9 +11,12 @@ test("tutorial: select-and-declare deal steal, coach tips, a rejected play jitte
     await expect(page.getByTestId("coach")).toBeVisible();
 
     // The tutorial deals the player a 2 early; selecting it and pressing Declare shows it and takes the deal.
-    await expect.poll(async () => (await viewOf(page))?.hand.some((c) => c.kind === "standard" && c.rank === "2")).toBe(true);
+    // Poll tightly: with SHENGJI_FAST the deal takes ~0.7 s and a bot takes the deal 150 ms into the last call.
+    await expect
+      .poll(async () => (await viewOf(page))?.hand.some((c) => c.kind === "standard" && c.rank === "2"), { intervals: [20] })
+      .toBe(true);
     const two = (await viewOf(page))!.hand.find((c) => c.kind === "standard" && c.rank === "2")!;
-    await page.locator(`[data-card-id="${two.id}"]`).click();
+    await clickHandCard(page, two.id);
     await page.locator('[data-testid^="declare-single-"]').click();
     await expect.poll(async () => (await viewOf(page))?.declaration?.seat).toBe(0);
     expect((await viewOf(page))!.dealer).toBe(0);
@@ -30,10 +33,7 @@ test("tutorial: select-and-declare deal steal, coach tips, a rejected play jitte
     const ctx = { levelRank: view.levelRank, trumpSuit: view.trumpSuit };
     const first = view.hand[0]!;
     const second = view.hand.find((c) => getEffectiveSuit(c, ctx) !== getEffectiveSuit(first, ctx))!;
-    for (const card of [first, second]) {
-      await page.mouse.move(0, 0); // a hovered card is raised over its neighbours
-      await page.locator(`[data-card-id="${card.id}"]`).click();
-    }
+    for (const card of [first, second]) await clickHandCard(page, card.id);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("error")).toBeVisible();
     await expect(page.locator("[data-rejected]")).toHaveCount(2);

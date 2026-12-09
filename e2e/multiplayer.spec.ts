@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getDeclarationOptions, teamOf } from "../packages/game-engine/src/index.js";
+import { getDeclarationOptions, roundOutcome, teamOf } from "../packages/game-engine/src/index.js";
 import { closePlayers, createRoom, declareFromHand, joinRoom, openPlayers, playUntil, viewOf, type Player } from "./helpers.js";
 
 const NAMES = ["Alice", "Bob", "Carol", "Dan"];
@@ -39,7 +39,7 @@ async function expectPrivateHands(players: Player[], expectedPerPlayer: number):
   });
 }
 
-test("four browsers play a full one-deck round, reconnect mid-round, and swap roles", async ({ browser }) => {
+test("four browsers play a full one-deck round, reconnect mid-round, and hand off roles", async ({ browser }) => {
   const players = await openPlayers(browser, NAMES);
   try {
     await setUpRoom(players, "one-deck");
@@ -81,14 +81,24 @@ test("four browsers play a full one-deck round, reconnect mid-round, and swap ro
     // 抢庄: whoever's declaration set trump took the deal, and their team defended.
     expect(result.dealer).toBe(finalView.declarationHistory.at(-1)!.seat);
     expect(result.defendingTeam).toBe(teamOf(result.dealer));
-    expect(result.nextDefendingTeam).not.toBe(result.defendingTeam);
+    // Traditional ladder: below the threshold the defenders hold and gain; otherwise the attackers take over.
+    const outcome = roundOutcome(result.finalAttackScore, finalView.rules);
+    expect(result.defendersHeld).toBe(result.finalAttackScore < result.threshold);
+    expect(result.defendersHeld).toBe(outcome.defendersHeld);
+    expect(result.defendersHeld ? result.defenderLevelsGained : result.levelsGained).toBe(outcome.levels);
+    expect(result.nextDefendingTeam).toBe(result.defendersHeld ? result.defendingTeam : result.attackingTeam);
+    // Defenders hold → the dealer's partner deals; attackers take over → the next seat.
+    expect(result.nextDealer).toBe((result.dealer + (result.defendersHeld ? 2 : 1)) % 4);
+    expect(finalView.teamLevels[result.defendingTeam]).toBe(result.defendingLevelAfter);
+    expect(finalView.teamLevels[result.attackingTeam]).toBe(result.attackingLevelAfter);
 
-    // Everyone continues; round 2 starts with the teams' roles swapped.
+    // Everyone continues; round 2 starts with the roles and dealer the summary announced.
     await playUntil(players, (v) => v.roundNumber === 2, { seed: "continue" });
     for (const p of players) {
       const v = (await viewOf(p.page))!;
       expect(v.defendingTeam).toBe(result.nextDefendingTeam);
       expect(v.dealer).toBe(result.nextDealer);
+      expect(v.levelRank).toBe(v.teamLevels[result.nextDefendingTeam]);
     }
   } finally {
     await closePlayers(players);
