@@ -90,7 +90,7 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
 
   return (
     <Centered>
-      <div className="fixed right-4 top-4">
+      <div className="absolute right-4 top-4">
         <button
           type="button"
           onClick={() => toggleChineseOnly()}
@@ -252,5 +252,5 @@ function AvatarSlider({
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-full flex-col items-center justify-center gap-6 p-6">{children}</div>;
+  return <div className="relative flex h-full flex-col items-center justify-center-safe gap-6 overflow-y-auto p-6">{children}</div>;
 }

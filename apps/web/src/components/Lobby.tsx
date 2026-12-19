@@ -45,8 +45,8 @@ export function Lobby({ session, lobby }: LobbyProps) {
   const report = (result: { ok: true } | { ok: false; error: { message: string } }) => setError(result.ok ? null : result.error.message);
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-6" data-testid="lobby">
-      <div className="fixed right-4 top-4">
+    <div className="relative flex h-full flex-col items-center justify-center-safe gap-6 overflow-y-auto p-4 sm:p-6" data-testid="lobby">
+      <div className="absolute right-4 top-4">
         <button
           type="button"
           onClick={() => toggleChineseOnly()}
