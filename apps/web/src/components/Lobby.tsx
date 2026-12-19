@@ -72,19 +72,21 @@ export function Lobby({ session, lobby }: LobbyProps) {
           </button>
         </div>
         <p className="text-sm text-white/70">
-          {zhOnly ? "将房间号分享给三位好友（北+南 对 东+西）。" : "Share this code with three friends. Teams: North + South vs East + West."}
+          {zhOnly
+            ? "将房间号分享给好友（北+南 对 东+西）。点空位换座，房主可加电脑。"
+            : "Share this code with friends. Teams: North + South vs East + West. Click an open seat to move; the host can add bots."}
         </p>
       </section>
 
       <section className="grid w-full max-w-xl grid-cols-3 grid-rows-3 gap-2" aria-label="Seats">
-        <SeatSlot info={lobby.seats[0]} you={lobby.you} zhOnly={zhOnly} className="col-start-2 row-start-1" />
+        <SeatSlot info={lobby.seats[0]} you={lobby.you} zhOnly={zhOnly} isHost={isHost} session={session} report={report} className="col-start-2 row-start-1" />
         {/* Compass layout; play runs counter-clockwise N → W → S → E. */}
-        <SeatSlot info={lobby.seats[1]} you={lobby.you} zhOnly={zhOnly} className="col-start-1 row-start-2" />
+        <SeatSlot info={lobby.seats[1]} you={lobby.you} zhOnly={zhOnly} isHost={isHost} session={session} report={report} className="col-start-1 row-start-2" />
         <div className="col-start-2 row-start-2 flex items-center justify-center rounded-2xl bg-black/15 text-sm text-white/60">
           {zhOnly ? `${seated} / 4 已入座` : `${seated} / 4 seated`}
         </div>
-        <SeatSlot info={lobby.seats[3]} you={lobby.you} zhOnly={zhOnly} className="col-start-3 row-start-2" />
-        <SeatSlot info={lobby.seats[2]} you={lobby.you} zhOnly={zhOnly} className="col-start-2 row-start-3" />
+        <SeatSlot info={lobby.seats[3]} you={lobby.you} zhOnly={zhOnly} isHost={isHost} session={session} report={report} className="col-start-3 row-start-2" />
+        <SeatSlot info={lobby.seats[2]} you={lobby.you} zhOnly={zhOnly} isHost={isHost} session={session} report={report} className="col-start-2 row-start-3" />
       </section>
 
       <fieldset className="w-full max-w-xl rounded-2xl bg-black/25 p-4">
@@ -160,7 +162,7 @@ export function Lobby({ session, lobby }: LobbyProps) {
           </button>
         )}
       </div>
-      {isHost && seated !== 4 && <p className="text-sm text-white/70">Start is enabled when exactly four players are seated.</p>}
+      {isHost && seated !== 4 && <p className="text-sm text-white/70">Fill every seat with a player or a bot to start.</p>}
       {error && (
         <p className="text-sm font-semibold text-rose-300" role="alert">
           {error}
@@ -170,7 +172,17 @@ export function Lobby({ session, lobby }: LobbyProps) {
   );
 }
 
-function SeatSlot({ info, you, zhOnly, className }: { info: SeatInfo | undefined; you: Seat; zhOnly: boolean; className: string }) {
+interface SeatSlotProps {
+  info: SeatInfo | undefined;
+  you: Seat;
+  zhOnly: boolean;
+  isHost: boolean;
+  session: OnlineSession;
+  report: (result: { ok: true } | { ok: false; error: { message: string } }) => void;
+  className: string;
+}
+
+function SeatSlot({ info, you, zhOnly, isHost, session, report, className }: SeatSlotProps) {
   if (!info) return null;
   const team = teamOf(info.seat);
   const mine = info.seat === you;
@@ -202,6 +214,23 @@ function SeatSlot({ info, you, zhOnly, className }: { info: SeatInfo | undefined
         {info.isHost && <span className="rounded bg-amber-300 px-1.5 text-amber-950">{zhOnly ? <Zh>房主</Zh> : "Host"}</span>}
         {mine && <span className="rounded bg-sky-200 px-1.5 text-sky-950">{zhOnly ? <Zh>你</Zh> : "You"}</span>}
         {info.isBot && <span className="rounded bg-slate-200 px-1.5 text-slate-800">{zhOnly ? <Zh>电脑</Zh> : "Bot"}</span>}
+      </span>
+      <span className="mt-1 flex flex-wrap justify-center gap-1 empty:hidden">
+        {!info.name && (
+          <button type="button" className="btn-xs border border-white/25 px-2 py-0.5 text-xs" onClick={() => void session.moveSeat(info.seat).then(report)} data-testid={`sit-${info.seat}`}>
+            {zhOnly ? <Zh>坐这里</Zh> : "Sit here"}
+          </button>
+        )}
+        {isHost && (!info.name || info.isBot) && (
+          <button
+            type="button"
+            className="btn-xs border border-white/25 px-2 py-0.5 text-xs"
+            onClick={() => void session.setBot(info.seat, !info.isBot).then(report)}
+            data-testid={`toggle-bot-${info.seat}`}
+          >
+            {info.isBot ? (zhOnly ? <Zh>移除电脑</Zh> : "Remove bot") : zhOnly ? <Zh>加电脑</Zh> : "Add bot"}
+          </button>
+        )}
       </span>
     </div>
   );

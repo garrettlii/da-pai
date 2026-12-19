@@ -78,7 +78,7 @@ export function SeatPanel({
           )}
           {info?.connected === false && (
             <span className="rounded bg-slate-500 px-1.5 py-0.5 text-white">
-              {zhOnly ? <Zh placement={tooltipPlacement}>离线</Zh> : "Offline"}
+              {info.isBot ? (zhOnly ? <Zh placement={tooltipPlacement}>离线·托管</Zh> : "Offline · bot playing") : zhOnly ? <Zh placement={tooltipPlacement}>离线</Zh> : "Offline"}
             </span>
           )}
         </div>

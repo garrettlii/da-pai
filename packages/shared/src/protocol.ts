@@ -85,6 +85,7 @@ export type ProtocolErrorCode =
   | "INVALID_NAME"
   | "INVALID_CODE"
   | "INVALID_TOKEN"
+  | "SEAT_TAKEN"
   | "NOT_HOST"
   | "NEED_FOUR_PLAYERS"
   | "GAME_ALREADY_STARTED"
@@ -155,6 +156,10 @@ export interface ClientToServerEvents {
   "room:leave": (ack: (response: SubmitResult) => void) => void;
   "room:setMode": (request: { deckMode: DeckMode }, ack: (response: SubmitResult) => void) => void;
   "room:setHistory": (request: { allowHistory: boolean }, ack: (response: SubmitResult) => void) => void;
+  /** Before the match: move to an open seat. */
+  "room:moveSeat": (request: { seat: Seat }, ack: (response: SubmitResult) => void) => void;
+  /** Host only, before the match: put a bot in an open seat (bot: true) or remove one (false). */
+  "room:setBot": (request: { seat: Seat; bot: boolean }, ack: (response: SubmitResult) => void) => void;
   "room:start": (ack: (response: SubmitResult) => void) => void;
   /** Host only, after the match is won: everyone returns to the lobby with the same seats. */
   "room:newMatch": (ack: (response: SubmitResult) => void) => void;

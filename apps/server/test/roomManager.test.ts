@@ -140,4 +140,52 @@ describe("RoomManager", () => {
     expect(rooms.leave("t1")).toEqual({ ok: true });
     expect(rooms.roomCount).toBe(0);
   });
+
+  it("lets players move to an open seat and the host fill seats with bots before the match", () => {
+    const { rooms } = manager();
+    const created = rooms.createRoom("A", "c0");
+    if (!created.ok) throw new Error("create failed");
+    const joined = rooms.joinRoom("B", created.code, "c1");
+    expect(joined).toMatchObject({ ok: true, seat: 1 });
+    const room = rooms.getRoom(created.code)!;
+    // B moves to South (A's partner); the token follows the seat.
+    expect(rooms.moveSeat("c1", 2)).toEqual({ ok: true });
+    expect(room.players.map((p) => p?.name ?? null)).toEqual(["A", null, "B", null]);
+    expect(rooms.moveSeat("c1", 0)).toMatchObject({ ok: false, error: { code: "SEAT_TAKEN" } });
+    rooms.disconnect("c1");
+    expect(rooms.reconnect(joined.ok ? joined.token : "", "c1b")).toMatchObject({ ok: true, seat: 2 });
+    // The host moving keeps host.
+    expect(rooms.moveSeat("c0", 3)).toEqual({ ok: true });
+    expect(room.hostSeat).toBe(3);
+    // Only the host adds bots, only on open seats.
+    expect(rooms.setSeatBot("c1b", 0, true)).toMatchObject({ ok: false, error: { code: "NOT_HOST" } });
+    expect(rooms.setSeatBot("c0", 2, true)).toMatchObject({ ok: false, error: { code: "SEAT_TAKEN" } });
+    expect(rooms.setSeatBot("c0", 0, true)).toEqual({ ok: true });
+    expect(rooms.setSeatBot("c0", 1, true)).toEqual({ ok: true });
+    expect(rooms.setSeatBot("c0", 1, false)).toEqual({ ok: true });
+    expect(rooms.start("c0")).toMatchObject({ ok: false, error: { code: "NEED_FOUR_PLAYERS" } });
+    expect(rooms.setSeatBot("c0", 1, true)).toEqual({ ok: true });
+    expect(rooms.start("c0")).toEqual({ ok: true });
+    expect(room.table!.isBot(0) && room.table!.isBot(1)).toBe(true);
+    expect(rooms.moveSeat("c0", 1)).toMatchObject({ ok: false, error: { code: "GAME_ALREADY_STARTED" } });
+  });
+
+  it("a bot plays for a disconnected player until they rejoin by token or by name", () => {
+    const { rooms } = manager();
+    const code = fill(rooms);
+    rooms.start("c0");
+    const room = rooms.getRoom(code)!;
+    rooms.disconnect("c2");
+    expect(room.table!.isBot(2)).toBe(true);
+    expect(rooms.metaFor(room).seats[2]).toMatchObject({ isBot: true, connected: false });
+    // Rejoining with the same name (any case) reclaims the seat; another name cannot join.
+    expect(rooms.joinRoom("Eve", code, "e1")).toMatchObject({ ok: false, error: { code: "ROOM_UNAVAILABLE" } });
+    expect(rooms.joinRoom("c", code, "c2b")).toMatchObject({ ok: true, seat: 2 });
+    expect(room.table!.isBot(2)).toBe(false);
+    // A connected player's name cannot be used to take their seat.
+    expect(rooms.joinRoom("B", code, "e2")).toMatchObject({ ok: false, error: { code: "ROOM_UNAVAILABLE" } });
+    // With every human gone, nobody stands in and the table waits.
+    for (const id of ["c0", "c1", "c2b", "c3"]) rooms.disconnect(id);
+    expect([0, 1, 2, 3].some((s) => room.table!.isBot(s as 0))).toBe(false);
+  });
 });

@@ -9,7 +9,7 @@
  * alone can never reclaim a seat.
  */
 import { io, type Socket } from "socket.io-client";
-import type { DeckMode } from "@shengji/game-engine";
+import type { DeckMode, Seat } from "@shengji/game-engine";
 import type {
   Avatar,
   ClientToServerEvents,
@@ -145,6 +145,14 @@ export class OnlineSession {
 
   setHistory(allowHistory: boolean): Promise<SubmitResult> {
     return this.ack<SubmitResult>("room:setHistory", { allowHistory });
+  }
+
+  moveSeat(seat: Seat): Promise<SubmitResult> {
+    return this.ack<SubmitResult>("room:moveSeat", { seat });
+  }
+
+  setBot(seat: Seat, bot: boolean): Promise<SubmitResult> {
+    return this.ack<SubmitResult>("room:setBot", { seat, bot });
   }
 
   start(): Promise<SubmitResult> {

@@ -68,6 +68,10 @@ export function attachSocketHandlers(io: IoServer, rooms: RoomManager, log: (mes
     socket.on("room:setHistory", (request, ack) =>
       guarded<SubmitResult>(ack, () => rooms.setHistory(id, field(request, "allowHistory"))),
     );
+    socket.on("room:moveSeat", (request, ack) => guarded<SubmitResult>(ack, () => rooms.moveSeat(id, field(request, "seat"))));
+    socket.on("room:setBot", (request, ack) =>
+      guarded<SubmitResult>(ack, () => rooms.setSeatBot(id, field(request, "seat"), field(request, "bot"))),
+    );
     socket.on("room:start", (ack) => guarded<SubmitResult>(ack, () => rooms.start(id)));
     socket.on("room:newMatch", (ack) => guarded<SubmitResult>(ack, () => rooms.newMatch(id)));
     socket.on("game:intent", (request, ack) =>

@@ -160,7 +160,7 @@ export class RoomManager {
     };
     this.rooms.set(code, room);
     for (const seat of TUTORIAL_BOT_SEATS) {
-      room.players[seat] = { seat, name: `${SEAT_NAMES[seat]} (bot)`, token: null, connectionId: null, isBot: true, lastSeen: this.now() };
+      room.players[seat] = this.bot(seat);
     }
     const joined = this.seatPlayer(room, TUTORIAL_SEAT, name, connectionId, parseAvatar(rawAvatar));
     this.launch(room);
@@ -174,11 +174,58 @@ export class RoomManager {
     if (!code) return fail("INVALID_CODE", "Room codes are 6 characters.");
     const room = this.rooms.get(code);
     if (!room) return fail("ROOM_NOT_FOUND", "No room with that code.");
-    if (room.table) return fail("ROOM_UNAVAILABLE", "That game has already started.");
+    if (room.tutorial) return fail("ROOM_UNAVAILABLE", "That game has already started.");
+    // Rejoin by name: a disconnected human's seat goes to whoever joins with the same name (case-insensitive).
+    // shortcut: the name is the only check, so anyone who knows the code and the name can take an offline seat.
+    const returning = room.players.find((p) => p && !p.isBot && !p.connectionId && p.name.toLowerCase() === name.toLowerCase());
+    if (returning) {
+      this.detach(connectionId);
+      if (returning.token) this.tokens.delete(returning.token);
+      return this.seatPlayer(room, returning.seat, returning.name, connectionId, parseAvatar(rawAvatar) ?? returning.avatar ?? null);
+    }
+    if (room.table) return fail("ROOM_UNAVAILABLE", "That game has already started. To rejoin, use the name you played under.");
     const seat = SEATS.find((s) => room.players[s] === null);
     if (seat === undefined) return fail("ROOM_FULL", "That room is full.");
     this.detach(connectionId);
     return this.seatPlayer(room, seat, name, connectionId, parseAvatar(rawAvatar));
+  }
+
+  /** Before the match, a player may move to any open seat (choosing their team). */
+  moveSeat(connectionId: string, rawSeat: unknown): SubmitResult {
+    const found = this.lookup(connectionId);
+    if (!found) return fail("NOT_SEATED", "You are not in a room.");
+    const { room, player } = found;
+    if (room.table) return fail("GAME_ALREADY_STARTED", "Seats are locked once the match begins.");
+    const seat = SEATS.find((s) => s === rawSeat);
+    if (seat === undefined) return fail("INVALID_REQUEST", "Unknown seat.");
+    if (room.players[seat] !== null) return fail("SEAT_TAKEN", "That seat is taken.");
+    room.players[player.seat] = null;
+    if (room.hostSeat === player.seat) room.hostSeat = seat;
+    player.seat = seat;
+    room.players[seat] = player;
+    const binding = { code: room.code, seat };
+    if (player.token) this.tokens.set(player.token, binding);
+    this.connections.set(connectionId, binding);
+    this.touch(room);
+    this.deps.onLobbyChange(room);
+    return { ok: true };
+  }
+
+  /** Host only, before the match: puts a bot in an open seat, or removes one. */
+  setSeatBot(connectionId: string, rawSeat: unknown, rawBot: unknown): SubmitResult {
+    const found = this.lookup(connectionId);
+    if (!found) return fail("NOT_SEATED", "You are not in a room.");
+    const { room, player } = found;
+    if (room.hostSeat !== player.seat) return fail("NOT_HOST", "Only the host can add or remove bots.");
+    if (room.table) return fail("GAME_ALREADY_STARTED", "Seats are locked once the match begins.");
+    const seat = SEATS.find((s) => s === rawSeat);
+    if (seat === undefined || typeof rawBot !== "boolean") return fail("INVALID_REQUEST", "Invalid bot setting.");
+    const current = room.players[seat];
+    if (current && !current.isBot) return fail("SEAT_TAKEN", "A player is sitting there.");
+    room.players[seat] = rawBot ? this.bot(seat) : null;
+    this.touch(room);
+    this.deps.onLobbyChange(room);
+    return { ok: true };
   }
 
   reconnect(rawToken: unknown, connectionId: string): JoinResponse {
@@ -198,6 +245,7 @@ export class RoomManager {
     this.connections.set(connectionId, binding);
     room.lastActivity = this.now();
     room.table?.setPresent(player.seat, true);
+    this.syncStandIns(room);
     if (room.hostSeat === null || !this.isConnected(room, room.hostSeat)) room.hostSeat = player.seat;
     this.deps.onLobbyChange(room);
     if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
@@ -234,6 +282,7 @@ export class RoomManager {
     player.lastSeen = this.now();
     // In the lobby the seat stays reclaimable for a grace period (page reloads); the sweep frees it later.
     room.table?.setPresent(player.seat, false);
+    this.syncStandIns(room);
     this.afterDeparture(room);
   }
 
@@ -295,6 +344,7 @@ export class RoomManager {
       const p = room.players[seat];
       if (p && !p.isBot && !p.connectionId) table.setPresent(seat, false);
     }
+    this.syncStandIns(room);
     room.unsubscribe = table.subscribe((update) => {
       room.lastActivity = this.now();
       this.deps.onGameUpdate(room, update);
@@ -425,7 +475,7 @@ export class RoomManager {
     if (room.table) return fail("GAME_ALREADY_STARTED", "The match has already started.");
     for (const seat of SEATS) {
       if (room.players[seat] === null) {
-        room.players[seat] = { seat, name: `Bot ${SEAT_NAMES[seat]}`, token: null, connectionId: null, isBot: true, lastSeen: this.now() };
+        room.players[seat] = this.bot(seat);
       }
     }
     this.deps.onLobbyChange(room);
@@ -455,8 +505,11 @@ export class RoomManager {
     const binding = { code: room.code, seat };
     this.tokens.set(token, binding);
     this.connections.set(connectionId, binding);
+    room.table?.setPresent(seat, true);
+    this.syncStandIns(room);
     this.touch(room);
     this.deps.onLobbyChange(room);
+    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
     return { ok: true, code: room.code, seat, token };
   }
 
@@ -495,13 +548,30 @@ export class RoomManager {
     if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
   }
 
+  private bot(seat: Seat): RoomPlayer {
+    return { seat, name: `${SEAT_NAMES[seat]} (bot)`, token: null, connectionId: null, isBot: true, lastSeen: this.now() };
+  }
+
+  /**
+   * During a match a bot plays for each disconnected human until they return.
+   * With no human connected at all, nobody stands in and the table waits.
+   */
+  private syncStandIns(room: Room): void {
+    if (!room.table) return;
+    const anyoneHere = room.players.some((p) => p && !p.isBot && p.connectionId);
+    for (const p of room.players) {
+      if (p && !p.isBot) room.table.setBot(p.seat, anyoneHere && !p.connectionId);
+    }
+  }
+
   private seatInfos(room: Room): SeatInfo[] {
     return SEATS.map((seat) => {
       const p = room.players[seat];
       return {
         seat,
         name: p?.name ?? null,
-        isBot: p?.isBot ?? false,
+        // A disconnected human's seat reads as a bot while one plays for them.
+        isBot: p ? p.isBot || (room.table?.isBot(seat) ?? false) : false,
         connected: p ? p.isBot || p.connectionId !== null : false,
         isHost: room.hostSeat === seat,
         avatar: p?.avatar ?? null,
