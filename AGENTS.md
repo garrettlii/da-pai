@@ -6,6 +6,10 @@ Read and follow GAMERULES.md before implementing or modifying any game logic.
 The rules in GAMERULES.md are authoritative, even where they differ from common
 Wikipedia or Tractor variants.
 
+The same rooms also play 拱猪 / Gong Zhu. GONGZHU.md is authoritative for that
+game (engine code in packages/game-engine/src/gongzhu); everything below about
+Sheng Ji rules does not apply to it.
+
 ## Core architecture
 
 - TypeScript throughout.

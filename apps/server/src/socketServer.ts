@@ -5,7 +5,8 @@
  */
 import type { Server, Socket } from "socket.io";
 import { getPlayerView } from "@shengji/game-engine";
-import type { ClientToServerEvents, EmojiReaction, JoinResponse, ServerToClientEvents, SubmitResult, TableUpdate } from "@shengji/shared";
+import { getGongzhuView } from "@shengji/game-engine/gongzhu";
+import type { ClientToServerEvents, EmojiReaction, GongzhuTableUpdate, JoinResponse, ServerToClientEvents, SubmitResult, TableUpdate } from "@shengji/shared";
 import type { Room, RoomManager } from "./roomManager.js";
 
 export type IoServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -29,10 +30,11 @@ export function broadcastLobby(io: IoServer, rooms: RoomManager, room: Room): vo
   }
 }
 
-export function broadcastGame(io: IoServer, rooms: RoomManager, room: Room, update: TableUpdate): void {
+export function broadcastGame(io: IoServer, rooms: RoomManager, room: Room, update: TableUpdate | GongzhuTableUpdate): void {
   const meta = rooms.metaFor(room);
   for (const { seat, connectionId } of rooms.audience(room)) {
-    io.to(connectionId).emit("game:update", { view: getPlayerView(update.state, seat), meta, events: update.events });
+    if (update.game === "gong-zhu") io.to(connectionId).emit("gongzhu:update", { view: getGongzhuView(update.state, seat), meta });
+    else io.to(connectionId).emit("game:update", { view: getPlayerView(update.state, seat), meta, events: update.events });
   }
 }
 
@@ -64,6 +66,7 @@ export function attachSocketHandlers(io: IoServer, rooms: RoomManager, log: (mes
     );
     socket.on("room:reconnect", (request, ack) => guarded<JoinResponse>(ack, () => rooms.reconnect(field(request, "token"), id)));
     socket.on("room:leave", (ack) => guarded<SubmitResult>(ack, () => rooms.leave(id)));
+    socket.on("room:setGame", (request, ack) => guarded<SubmitResult>(ack, () => rooms.setGame(id, field(request, "game"))));
     socket.on("room:setMode", (request, ack) => guarded<SubmitResult>(ack, () => rooms.setMode(id, field(request, "deckMode"))));
     socket.on("room:setHistory", (request, ack) =>
       guarded<SubmitResult>(ack, () => rooms.setHistory(id, field(request, "allowHistory"))),

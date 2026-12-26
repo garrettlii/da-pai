@@ -27,12 +27,13 @@ import { isDealUpForGrabs, playerDisplayName, relativePosition, stealTarget, SUI
 import { useChineseOnly } from "../ui/locale";
 import { sfx, type PlaySfxKind } from "../ui/sfx";
 import { useMediaQuery } from "../ui/useMediaQuery";
+import { useReactions } from "../ui/useReactions";
 import { DeclarationPanel } from "./DeclarationPanel";
 import { Hand } from "./Hand";
 import { KittyRevealPanel } from "./KittyRevealPanel";
 import { RoundSummary } from "./RoundSummary";
 import { SeatPanel } from "./SeatPanel";
-import { ReactionMenu, type ActiveReaction } from "./ReactionMenu";
+import { ReactionMenu } from "./ReactionMenu";
 import { StatusBar } from "./StatusBar";
 import { YourSeatPlaque } from "./TableAnchors";
 import { BuriedKittyModal, HistoryDrawer, LastTrickModal } from "./TableModals";
@@ -127,12 +128,10 @@ export function GameScreen({
   const [prevPhase, setPrevPhase] = useState<GamePhase | undefined>(undefined);
   const [delayingSummary, setDelayingSummary] = useState(false);
   const [kittyIds, setKittyIds] = useState<Set<string>>(new Set());
-  const [reactions, setReactions] = useState<Partial<Record<Seat, ActiveReaction>>>({});
+  const reactions = useReactions(client);
   const logId = useRef(0);
   const lastSequence = useRef(0);
   const rejectNonce = useRef(0);
-  const reactionNonce = useRef(0);
-  const reactionTimers = useRef<Partial<Record<Seat, number>>>({});
   const submitRef = useRef<(() => void) | null>(null);
   const prevHandIdsRef = useRef<Set<string>>(new Set());
   const prevTurnRef = useRef<{ phase: GamePhase | undefined; turn: Seat | null | undefined }>({
@@ -250,31 +249,6 @@ export function GameScreen({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  // Subscribe to emoji reactions and auto-clear each seat's bubble after 2.4s.
-  useEffect(() => {
-    const timers = reactionTimers.current;
-    const unsub = client.subscribeReactions?.((incoming) => {
-      sfx.reaction(incoming.emoji);
-      const nonce = ++reactionNonce.current;
-      setReactions((prev) => ({ ...prev, [incoming.seat]: { emoji: incoming.emoji, nonce } }));
-      if (timers[incoming.seat] !== undefined) window.clearTimeout(timers[incoming.seat]);
-      timers[incoming.seat] = window.setTimeout(() => {
-        setReactions((prev) => {
-          if (prev[incoming.seat]?.nonce !== nonce) return prev;
-          const next = { ...prev };
-          delete next[incoming.seat];
-          return next;
-        });
-      }, 2400);
-    });
-    return () => {
-      unsub?.();
-      for (const id of Object.values(timers)) {
-        if (id !== undefined) window.clearTimeout(id);
-      }
-    };
-  }, [client]);
 
   // Drop selections for cards that left the hand; reset on phase change.
   const handIds = view?.hand.map((c) => c.id).join(",") ?? "";

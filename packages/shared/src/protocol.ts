@@ -3,6 +3,10 @@
  * answers with per-player projections (PlayerGameView) and public events.
  */
 import type { DeckMode, GameEvent, PlayerCommand, PlayerGameView, Seat } from "@shengji/game-engine";
+import type { GongzhuView } from "@shengji/game-engine/gongzhu";
+
+/** The games a room can play. */
+export type GameKind = "sheng-ji" | "gong-zhu";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -123,8 +127,15 @@ export interface GameUpdate {
   events: GameEvent[];
 }
 
+export interface GongzhuUpdate {
+  view: GongzhuView;
+  meta: TableMeta;
+}
+
 export interface LobbyState {
   code: string;
+  game: GameKind;
+  /** Sheng Ji only. */
   deckMode: DeckMode;
   seats: SeatInfo[];
   started: boolean;
@@ -155,6 +166,8 @@ export interface ClientToServerEvents {
   "room:join": (request: { name: string; code: string; avatar?: Avatar }, ack: (response: JoinResponse) => void) => void;
   "room:reconnect": (request: { token: string }, ack: (response: JoinResponse) => void) => void;
   "room:leave": (ack: (response: SubmitResult) => void) => void;
+  /** Host only, before the match. */
+  "room:setGame": (request: { game: GameKind }, ack: (response: SubmitResult) => void) => void;
   "room:setMode": (request: { deckMode: DeckMode }, ack: (response: SubmitResult) => void) => void;
   "room:setHistory": (request: { allowHistory: boolean }, ack: (response: SubmitResult) => void) => void;
   /** Before the match: move to an open seat. */
@@ -162,7 +175,7 @@ export interface ClientToServerEvents {
   /** Host only, before the match: put a bot in an open seat (bot: true) or remove one (false). */
   "room:setBot": (request: { seat: Seat; bot: boolean }, ack: (response: SubmitResult) => void) => void;
   "room:start": (ack: (response: SubmitResult) => void) => void;
-  /** Host only, after the match is won: everyone returns to the lobby with the same seats. */
+  /** Host only, once a Sheng Ji match is won or between Gong Zhu rounds: everyone returns to the lobby with the same seats. */
   "room:newMatch": (ack: (response: SubmitResult) => void) => void;
   "game:intent": (request: { intent: TableIntent; revision: number }, ack: (response: SubmitResult) => void) => void;
   "game:react": (request: { emoji: ReactionEmoji }, ack: (response: SubmitResult) => void) => void;
@@ -175,6 +188,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   "room:update": (lobby: LobbyState) => void;
   "game:update": (update: GameUpdate) => void;
+  "gongzhu:update": (update: GongzhuUpdate) => void;
   "game:reaction": (reaction: EmojiReaction) => void;
   /** This connection's seat was reclaimed by another tab/device using the same token. */
   "session:replaced": () => void;

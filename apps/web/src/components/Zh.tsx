@@ -107,6 +107,15 @@ export const PINYIN: Record<string, string> = {
   牌型有误: "pái xíng yǒu wù",
   混合花色: "hùn hé huā sè",
   花色: "huā sè",
+  拱猪: "gǒng zhū",
+  猪: "zhū",
+  羊: "yáng",
+  草花: "cǎo huā",
+  全红: "quán hóng",
+  总分: "zǒng fēn",
+  本局: "běn jú",
+  记分: "jì fēn",
+  结束游戏: "jié shù yóu xì",
   张: "zhāng",
 };
 

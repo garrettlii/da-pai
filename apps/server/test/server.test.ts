@@ -237,7 +237,9 @@ describe("authoritative game over sockets", () => {
     expect(await all[0]!.start()).toEqual({ ok: true });
     await drive(all, (phase) => phase === "DEALER_BURY");
     await waitUntil(() => all.every((c) => c.view?.phase === "DEALER_BURY"), "bury phase everywhere");
-    const state = server.rooms.getRoom(all[0]!.code!)!.table!.getState();
+    const table = server.rooms.getRoom(all[0]!.code!)!.table!;
+    if (table.game !== "sheng-ji") throw new Error("wrong table");
+    const state = table.getState();
     for (const c of all) {
       const seat = c.seat!;
       const view = c.view!;

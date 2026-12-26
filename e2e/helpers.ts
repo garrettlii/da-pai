@@ -5,7 +5,7 @@
  * reads its own projection (exposed only by development builds) and asks the
  * engine's bot helper, exactly what that player could see on screen.
  */
-import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 import {
   chooseBotCommand,
   createSeededRng,
@@ -13,10 +13,13 @@ import {
   type PlayerGameView,
   type Rng,
 } from "../packages/game-engine/src/index.js";
+import type { GongzhuView } from "../packages/game-engine/src/gongzhu/index.js";
+import type { GameKind } from "../packages/shared/src/index.js";
 
 declare global {
   interface Window {
     __SHENGJI_VIEW__?: PlayerGameView | null;
+    __GONGZHU_VIEW__?: GongzhuView | null;
   }
 }
 
@@ -26,10 +29,10 @@ export interface Player {
   page: Page;
 }
 
-export async function openPlayers(browser: Browser, names: string[]): Promise<Player[]> {
+export async function openPlayers(browser: Browser, names: string[], options?: BrowserContextOptions): Promise<Player[]> {
   return Promise.all(
     names.map(async (name) => {
-      const context = await browser.newContext();
+      const context = await browser.newContext(options);
       const page = await context.newPage();
       page.on("pageerror", (error) => {
         throw new Error(`[${name}] page error: ${error.message}`);
@@ -50,6 +53,13 @@ export async function createRoom(player: Player): Promise<string> {
   const code = (await player.page.getByTestId("room-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
   return code;
+}
+
+/** The host picks the game in the lobby. */
+export async function chooseGame(host: Player, game: GameKind): Promise<void> {
+  const option = host.page.getByTestId(`game-${game}`);
+  await host.page.locator("label", { has: option }).click(); // the radio itself is visually hidden
+  await expect(option).toBeChecked();
 }
 
 export async function joinRoom(player: Player, code: string): Promise<void> {

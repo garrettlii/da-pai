@@ -1,9 +1,13 @@
-# [升级 Sheng Ji — four-player web game](https://sheng-ji.onrender.com/)
+# [升级 Sheng Ji and 拱猪 Gong Zhu — four-player web games](https://sheng-ji.onrender.com/)
 
 A real-time, four-player 升级 / Sheng Ji ("Tractor"-family) card game for the
 browser, with **1-deck** and **2-deck** modes and a specific set of house rules.
 [`GAMERULES.md`](GAMERULES.md) is the authoritative rule specification; this README
 summarizes it and records every interpretation the implementation had to make.
+
+The same rooms also play **拱猪 Gong Zhu** ("catch the pig"): four individual players, one
+deck, lowest running total wins. The host picks the game in the lobby.
+[`GONGZHU.md`](GONGZHU.md) is its rule specification.
 
 - TypeScript throughout (strict, no `any` in game code)
 - Pure, framework-free rules engine with exhaustive tests
@@ -57,7 +61,7 @@ Server environment variables:
 ## Tests
 
 ```bash
-pnpm test        # engine (170) + shared (26) + server (22) + web (3) tests
+pnpm test        # engine (199) + shared (30) + server (23) + web (4) tests
 pnpm e2e         # Playwright, four browsers (plus a tutorial run)
 ```
 
@@ -70,12 +74,13 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
   - one- and two-deck throws, including weakest-component failure;
   - final-trick ×2 kitty scoring, the advancement ladder, role transitions, dealer rotation, and defending Ace;
   - privacy of `getPlayerView`;
+  - Gong Zhu: every scoring combination, following suit, who leads, running totals, hidden hands, and complete bot rounds;
   - complete bot-vs-bot matches with invariant checks.
 
   Fuzz tests cross-check the follow-structure DP against brute force, and the hint generator against the validator.
-- **`packages/shared/test`** covers the `GameTable` orchestrator (timers, bots, readiness, stale revisions), room-code and name validation, protocol input validation, and the tutorial deck.
+- **`packages/shared/test`** covers the `GameTable` orchestrator (timers, bots, readiness, stale revisions), the Gong Zhu table, room-code and name validation, protocol input validation, and the tutorial deck.
 - **`apps/server/test`** has two parts:
-  - Unit tests for `RoomManager`: lobby grace period, idle deletion, host transfer, play-again, and tutorial rooms.
+  - Unit tests for `RoomManager`: lobby grace period, idle deletion, host transfer, play-again, tutorial rooms, and choosing Gong Zhu.
   - Socket.IO integration tests with real clients. They cover:
     - create/join validation and case-insensitive codes;
     - host-only mode and start, and the mode locking once the match begins;
@@ -84,7 +89,7 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
     - rejection of stale actions, system commands, and seat spoofing;
     - token reconnection;
     - debug tools being refused when disabled.
-- **`apps/web/test`** checks the tutorial coach: every seat gets a readable tip in every phase of real bot-played rounds.
+- **`apps/web/test`** checks the tutorial coach: every seat gets a readable tip in every phase of real bot-played rounds. It also checks that a card played last round shows again when it is dealt again in Gong Zhu.
 
 ## Playwright
 
@@ -105,6 +110,12 @@ contexts** (separate localStorage, so four distinct players):
 - An illegal lead must be rejected: the cards shake, gray out, and stay selected.
 - It plays a suggested move with Enter, finishes the round, and exits.
 
+`e2e/gongzhu.spec.ts` plays Gong Zhu (`pnpm e2e -g "Gong Zhu"` runs only the Gong Zhu tests):
+- **Four phones** play a full round by touch: tapping, flicking, and the Play button. An illegal tap is refused with the reason, one phone reconnects mid-round, every phone shows scores that match the cards taken, and whoever took the pig leads round 2.
+- **On desktop**, the host ends the game after a round, everyone returns to the lobby, and the same room starts Sheng Ji.
+
+`e2e/lobby-seats.spec.ts` covers choosing seats, adding bots, and rejoining by name, once for each game.
+
 Players act through the real UI (selecting cards, then Enter or Bury/Pass/Continue). To choose
 *which* cards to click, each page reads its own `PlayerGameView`, which only development
 builds expose as `window.__SHENGJI_VIEW__`, and applies the engine's simple bot policy. The
@@ -114,6 +125,7 @@ server stays the judge: every action must be accepted, and the test fails on any
 
 ```
 packages/game-engine   Pure rules engine. No React, Socket.IO, DOM, or timers.
+                       Gong Zhu lives in src/gongzhu, exported as @shengji/game-engine/gongzhu.
 packages/shared        GameTable orchestrator (timers, bots, readiness), protocol types,
                        intent validation, room codes. Shared by server and the dev client.
 apps/server            Fastify + Socket.IO. RoomManager (rooms, seats, tokens, host) and

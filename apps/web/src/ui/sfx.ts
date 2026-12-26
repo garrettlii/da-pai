@@ -307,6 +307,34 @@ function victory(): void {
   });
 }
 
+/** Two short, low snorts. */
+function pig(): void {
+  withAudio((ctx, now) => {
+    [0, 0.17].forEach((at, i) => {
+      playTone(ctx, { freq: 210 - i * 30, endFreq: 105, type: "sawtooth", start: now + at, duration: 0.13, gain: 0.13, lowpassFreq: 620 });
+      playNoiseClick(ctx, { start: now + at, duration: 0.1, filterType: "bandpass", freq: 480, q: 3, gain: 0.16 });
+    });
+    lowThump(ctx, now, 95, 0.2, 0.16);
+  });
+}
+
+/** A wavering bleat. */
+function sheep(): void {
+  withAudio((ctx, now) => {
+    for (let i = 0; i < 6; i++) {
+      playTone(ctx, { freq: i % 2 ? 520 : 590, endFreq: i % 2 ? 500 : 560, type: "triangle", start: now + i * 0.055, duration: 0.075, gain: 0.075, lowpassFreq: 2200 });
+    }
+  });
+}
+
+/** Taking points: heavier the more they weigh. */
+function weight(amount: number): void {
+  withAudio((ctx, now) => {
+    lowThump(ctx, now, 120, Math.min(0.24, 0.08 + amount / 700), 0.16);
+    playTone(ctx, { freq: 330, endFreq: 220, type: "triangle", start: now + 0.02, duration: 0.2, gain: 0.05 });
+  });
+}
+
 function reaction(emoji: ReactionEmoji): void {
   withAudio((ctx, now) => {
     switch (emoji) {
@@ -341,5 +369,8 @@ export const sfx = {
   reject,
   kittyCapture,
   victory,
+  pig,
+  sheep,
+  weight,
   reaction,
 };

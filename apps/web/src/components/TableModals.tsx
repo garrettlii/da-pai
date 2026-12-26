@@ -22,7 +22,7 @@ interface ModalShellProps {
   children: ReactNode;
 }
 
-function ModalShell({ title, ariaLabel, testId, onClose, children }: ModalShellProps) {
+export function ModalShell({ title, ariaLabel, testId, onClose, children }: ModalShellProps) {
   const zhOnly = useChineseOnly();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

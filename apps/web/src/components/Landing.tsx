@@ -105,15 +105,14 @@ export function Landing({ session, state, onPlayLocal }: LandingProps) {
       </div>
       <header className="text-center">
         <h1 className="text-5xl font-black tracking-tight">
-          <Zh placement="bottom">升级</Zh> {!zhOnly && <span className="text-3xl font-bold text-emerald-200">Sheng Ji</span>}
+          <Zh placement="bottom">升级</Zh> <span className="text-emerald-200/60">·</span> <Zh placement="bottom">拱猪</Zh>
+          {!zhOnly && <span className="mt-1 block text-2xl font-bold text-emerald-200">Sheng Ji · Gong Zhu</span>}
         </h1>
         <p className="mt-2 text-emerald-100/80">
           {zhOnly ? (
-            <>
-              四人 · 两队 · <Zh>一副牌</Zh>或<Zh>两副牌</Zh>
-            </>
+            "四人牌桌 · 开房后选择玩法"
           ) : (
-            "Four players · two teams · 1 or 2 decks"
+            "Two card games for four. Pick one in the room."
           )}
         </p>
       </header>

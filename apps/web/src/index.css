@@ -697,3 +697,270 @@ body {
   outline-offset: 3px;
   background-image: linear-gradient(to bottom, rgba(252, 211, 77, 0.16), transparent 65%);
 }
+
+/* ---- 拱猪 Gong Zhu ------------------------------------------------------ */
+
+.gz-screen {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* The hand: one touch surface. --slot is a card's place in the fan, --span the fan's length, both in steps. */
+.gz-hand {
+  --cw: clamp(4.25rem, 19.5vw, 5.4rem);
+  flex-shrink: 0;
+  height: calc(var(--cw) * 1.5 + 4rem + env(safe-area-inset-bottom));
+  touch-action: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+
+.gz-hand-card {
+  position: absolute;
+  top: 2.9rem;
+  left: calc(50% - var(--cw) / 2 + var(--slot) * min(3.6rem, (100% - var(--cw) - 1.9rem) / var(--span)));
+  width: var(--cw);
+  height: calc(var(--cw) * 1.5);
+  border-radius: 0.5rem;
+  transform-origin: 50% 100%;
+  transform: translate(var(--x), var(--y)) rotate(var(--tilt)) scale(var(--grow));
+  transition:
+    transform 160ms cubic-bezier(0.2, 1.2, 0.4, 1),
+    left 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: gz-deal 380ms calc(var(--deal) * 45ms) cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.gz-hand-card:focus-visible {
+  outline: 3px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
+/* Under the finger the card must not lag behind. */
+.gz-dragged {
+  transition: none;
+  filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.5));
+}
+
+@keyframes gz-deal {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--slot) * -1.4rem), -42vh) rotate(-28deg) scale(0.6);
+  }
+}
+
+/* The table. --s* is a card's resting place, --o* where its player sits, --t* where the trick is headed. */
+.gz-arena {
+  container-type: size;
+  --tw: min(4.9rem, 27cqh, 25cqw);
+}
+
+.gz-played,
+.gz-callout {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) translate(var(--sx, 0px), var(--sy, 0px)) rotate(var(--r, 0deg));
+}
+
+.gz-played {
+  width: var(--tw);
+  height: calc(var(--tw) * 1.5);
+  animation: gz-enter 330ms cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+}
+
+.gz-callout {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: gz-callout 420ms 220ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.gz-emoji {
+  font-size: min(5rem, 34cqh);
+  line-height: 1.1;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+}
+
+.gz-at-bottom {
+  --sy: 22cqh;
+  --r: -2deg;
+  --ox: 0px;
+  --oy: 75cqh;
+}
+.gz-at-top {
+  --sy: -22cqh;
+  --r: 3deg;
+  --ox: 0px;
+  --oy: -72cqh;
+}
+.gz-at-left {
+  --sx: calc(max(-26cqw, -11rem));
+  --r: -6deg;
+  --ox: -34cqw;
+  --oy: -72cqh;
+}
+.gz-at-right {
+  --sx: calc(min(26cqw, 11rem));
+  --r: 6deg;
+  --ox: 34cqw;
+  --oy: -72cqh;
+}
+.gz-to-bottom {
+  --tx: -28cqw;
+  --ty: 66cqh;
+}
+.gz-to-top {
+  --tx: 0px;
+  --ty: -64cqh;
+}
+.gz-to-left {
+  --tx: -34cqw;
+  --ty: -64cqh;
+}
+.gz-to-right {
+  --tx: 34cqw;
+  --ty: -64cqh;
+}
+
+@media (min-width: 640px) {
+  .gz-hand {
+    --cw: 6.2rem;
+  }
+  .gz-arena {
+    --tw: min(7rem, 27cqh);
+  }
+  .gz-at-left {
+    --ox: -58cqw;
+    --oy: 0px;
+  }
+  .gz-at-right {
+    --ox: 58cqw;
+    --oy: 0px;
+  }
+  .gz-to-left {
+    --tx: -58cqw;
+    --ty: 0px;
+  }
+  .gz-to-right {
+    --tx: 58cqw;
+    --ty: 0px;
+  }
+}
+
+@keyframes gz-enter {
+  from {
+    transform: translate(-50%, -50%) translate(var(--ox), var(--oy)) rotate(calc(var(--r) * -4)) scale(var(--os, 0.55));
+  }
+}
+
+@keyframes gz-callout {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2) rotate(-20deg);
+  }
+}
+
+.gz-collect {
+  animation: gz-collect 460ms calc(var(--i, 0) * 25ms) cubic-bezier(0.5, -0.25, 0.7, 1) forwards;
+}
+
+@keyframes gz-collect {
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) rotate(14deg) scale(0.3);
+  }
+}
+
+.gz-bump {
+  display: inline-block;
+  animation: gz-bump 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes gz-bump {
+  35% {
+    transform: scale(1.6);
+  }
+}
+
+.gz-hit {
+  animation: gz-hit 420ms 300ms ease-in-out;
+}
+
+@keyframes gz-hit {
+  20%,
+  60% {
+    transform: translateX(-6px) rotate(-2.5deg);
+  }
+  40%,
+  80% {
+    transform: translateX(6px) rotate(2.5deg);
+  }
+}
+
+.gz-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  opacity: 0;
+  animation: gz-flash 700ms 260ms ease-out;
+}
+.gz-flash-bad {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(225, 29, 72, 0.75) 110%);
+}
+.gz-flash-good {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(52, 211, 153, 0.65) 110%);
+}
+
+@keyframes gz-flash {
+  25% {
+    opacity: 1;
+  }
+}
+
+.gz-backdrop {
+  animation: gz-fade 200ms ease-out;
+}
+.gz-sheet {
+  animation: gz-sheet 380ms cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+.gz-row {
+  animation: gz-row 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes gz-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes gz-sheet {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+@keyframes gz-row {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gz-hand-card,
+  .gz-played,
+  .gz-callout,
+  .gz-bump,
+  .gz-hit,
+  .gz-flash,
+  .gz-backdrop,
+  .gz-sheet,
+  .gz-row {
+    animation: none;
+    transition: none;
+  }
+}

@@ -83,6 +83,7 @@ export const INSTANT_TIMING: TableTiming = {
 };
 
 export interface TableUpdate {
+  game: "sheng-ji";
   state: GameState;
   events: GameEvent[];
   /** A bot taunting the other team after this update (see {@link botTaunt}). */
@@ -153,6 +154,7 @@ function error(code: string, message: string): SubmitResult {
 }
 
 export class GameTable {
+  readonly game = "sheng-ji";
   private state: GameState;
   private readonly rng: Rng;
   private readonly botRng: Rng;
@@ -199,6 +201,16 @@ export class GameTable {
 
   getView(seat: Seat): PlayerGameView {
     return getPlayerView(this.state, seat);
+  }
+
+  /** The current state as an update without news (reconnects, seat changes). */
+  snapshot(): TableUpdate {
+    return { game: this.game, state: this.state, events: [] };
+  }
+
+  /** The host may close the game once the match is won. */
+  canEnd(): boolean {
+    return this.state.phase === "MATCH_COMPLETE";
   }
 
   getReadySeats(): Seat[] {
@@ -329,7 +341,7 @@ export class GameTable {
 
   private emit(events: GameEvent[]): void {
     const taunt = botTaunt(this.state, events, (seat) => this.botSeats.has(seat), this.botRng) ?? undefined;
-    const update = { state: this.state, events, taunt };
+    const update: TableUpdate = { ...this.snapshot(), events, taunt };
     for (const listener of this.listeners) listener(update);
   }
 

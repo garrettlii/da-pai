@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng } from "@shengji/game-engine";
 import { ManualScheduler } from "@shengji/shared";
-import { RoomManager } from "../src/roomManager.js";
+import { RoomManager, type Room } from "../src/roomManager.js";
 
 function manager(options: { idleTimeoutMs?: number; lobbyGraceMs?: number } = {}) {
   let now = 1_000;
@@ -16,6 +16,11 @@ function manager(options: { idleTimeoutMs?: number; lobbyGraceMs?: number } = {}
     ...options,
   });
   return { rooms, advance: (ms: number) => (now += ms) };
+}
+
+function shengji(room: Room) {
+  if (room.table?.game !== "sheng-ji") throw new Error("no Sheng Ji table");
+  return room.table;
 }
 
 function fill(rooms: RoomManager) {
@@ -99,7 +104,7 @@ describe("RoomManager", () => {
     expect(rooms.newMatch("c0")).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });
     const room = rooms.getRoom(code)!;
     // Crafted end state (debug-only replaceState); the engine's own match-end logic is covered in engine tests.
-    room.table!.replaceState({ ...room.table!.getState(), phase: "MATCH_COMPLETE", matchWinner: "A" });
+    shengji(room).replaceState({ ...shengji(room).getState(), phase: "MATCH_COMPLETE", matchWinner: "A" });
     expect(rooms.newMatch("c1")).toMatchObject({ ok: false, error: { code: "NOT_HOST" } });
     expect(rooms.newMatch("c0")).toEqual({ ok: true });
     expect(room.table).toBeNull();
@@ -107,7 +112,7 @@ describe("RoomManager", () => {
     expect(room.players.map((p) => p?.name)).toEqual(["A", "B", "C", "D"]);
     expect(rooms.setMode("c0", "one-deck")).toEqual({ ok: true });
     expect(rooms.start("c0")).toEqual({ ok: true });
-    expect(room.table!.getState().rules.deckMode).toBe("one-deck");
+    expect(shengji(room).getState().rules.deckMode).toBe("one-deck");
   });
 
   it("reconnecting twice on the same connection keeps the lobby seat", () => {
@@ -128,10 +133,10 @@ describe("RoomManager", () => {
     expect(room.tutorial).toBe(true);
     expect(room.players.map((p) => p?.isBot)).toEqual([false, true, true, true]);
     expect(room.players[0]?.name).toBe("Player");
-    expect(room.table?.getState().rules.deckMode).toBe("one-deck");
+    expect(shengji(room).getState().rules.deckMode).toBe("one-deck");
     expect(rooms.lobbyFor(room, 0)).toMatchObject({ tutorial: true, started: true });
     // The player is dealt a 2 early (their third card) to practise taking the deal.
-    const third = room.table!.getState().round.deck[8]!;
+    const third = shengji(room).getState().round.deck[8]!;
     expect(third.kind === "standard" && third.rank === "2").toBe(true);
     expect(rooms.joinRoom("Eve", created.code, "e1")).toMatchObject({ ok: false, error: { code: "ROOM_UNAVAILABLE" } });
     // Refreshing the page reclaims the seat; leaving ends the tutorial.
@@ -187,5 +192,40 @@ describe("RoomManager", () => {
     // With every human gone, nobody stands in and the table waits.
     for (const id of ["c0", "c1", "c2b", "c3"]) rooms.disconnect(id);
     expect([0, 1, 2, 3].some((s) => room.table!.isBot(s as 0))).toBe(false);
+  });
+
+  it("lets only the host pick Gong Zhu, plays it, and returns to the lobby only between rounds", () => {
+    const scheduler = new ManualScheduler();
+    const updates: string[] = [];
+    const rooms = new RoomManager({
+      rng: createSeededRng("gong-zhu-room"),
+      tokenFactory: () => String(Math.random()),
+      scheduler,
+      onLobbyChange: () => {},
+      onGameUpdate: (_room, update) => updates.push(update.game),
+    });
+    const code = fill(rooms);
+    const room = rooms.getRoom(code)!;
+    expect(rooms.setGame("c1", "gong-zhu")).toMatchObject({ ok: false, error: { code: "NOT_HOST" } });
+    expect(rooms.setGame("c0", "poker")).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });
+    expect(rooms.setGame("c0", "gong-zhu")).toEqual({ ok: true });
+    expect(rooms.lobbyFor(room, 0).game).toBe("gong-zhu");
+    for (const id of ["c1", "c2", "c3"]) rooms.disconnect(id);
+    expect(rooms.start("c0")).toEqual({ ok: true });
+    expect(rooms.setGame("c0", "sheng-ji")).toMatchObject({ ok: false, error: { code: "GAME_ALREADY_STARTED" } });
+    expect(rooms.newMatch("c0")).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });
+
+    const table = room.table!;
+    if (table.game !== "gong-zhu") throw new Error("wrong table");
+    // Bots stand in for the three who left; the host plays the rest.
+    while (table.getState().phase === "PLAYING") {
+      scheduler.runAll();
+      if (table.getState().turn === 0) table.autoPlay(0);
+    }
+    expect(table.getState().history).toHaveLength(1);
+    expect(new Set(updates)).toEqual(new Set(["gong-zhu"]));
+    expect(rooms.newMatch("c0")).toEqual({ ok: true });
+    expect(room.table).toBeNull();
+    expect(rooms.setGame("c0", "sheng-ji")).toEqual({ ok: true });
   });
 });

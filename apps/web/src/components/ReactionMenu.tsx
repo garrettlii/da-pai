@@ -36,12 +36,14 @@ export function ReactionBubble({ reaction }: { reaction: ActiveReaction | null |
 
 export interface ReactionMenuProps {
   onReact: (emoji: ReactionEmoji) => void;
+  /** Which edge the picker lines up with. */
+  align?: "left" | "right";
 }
 
 /**
  * Compact emoji reaction picker (laugh, sad, angry) near the player's plaque.
  */
-export function ReactionMenu({ onReact }: ReactionMenuProps) {
+export function ReactionMenu({ onReact, align = "left" }: ReactionMenuProps) {
   const zhOnly = useChineseOnly();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -68,7 +70,7 @@ export function ReactionMenu({ onReact }: ReactionMenuProps) {
     <div ref={rootRef} className="relative inline-flex items-center">
       {open && (
         <div
-          className="callout-pop absolute bottom-full left-0 z-30 mb-2 flex items-center gap-1 rounded-2xl border border-white/20 bg-slate-950/90 p-1.5 shadow-2xl backdrop-blur-md"
+          className={`callout-pop absolute bottom-full ${align === "left" ? "left-0" : "right-0"} z-30 mb-2 flex items-center gap-1 rounded-2xl border border-white/20 bg-slate-950/90 p-1.5 shadow-2xl backdrop-blur-md`}
           role="menu"
           aria-label={zhOnly ? "发送表情" : "Send reaction"}
           data-testid="reaction-menu"

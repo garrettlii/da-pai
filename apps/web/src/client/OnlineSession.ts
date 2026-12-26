@@ -14,7 +14,9 @@ import type {
   Avatar,
   ClientToServerEvents,
   EmojiReaction,
+  GameKind,
   GameUpdate,
+  GongzhuUpdate,
   JoinResponse,
   LobbyState,
   ReactionEmoji,
@@ -38,7 +40,10 @@ export interface SessionState {
   /** True while a stored token is being exchanged for the seat. */
   resuming: boolean;
   lobby: LobbyState | null;
+  /** Sheng Ji table. At most one of `snapshot` and `gongzhu` is set. */
   snapshot: ClientSnapshot | null;
+  /** Gong Zhu table. */
+  gongzhu: GongzhuUpdate | null;
   /** Set when a stored session could not be resumed (expired room, etc.). */
   notice: string | null;
 }
@@ -84,7 +89,7 @@ export class OnlineSession {
 
   constructor(url?: string) {
     this.stored = readStored();
-    this.state = { connection: "connecting", resuming: this.stored !== null, lobby: null, snapshot: null, notice: null };
+    this.state = { connection: "connecting", resuming: this.stored !== null, lobby: null, snapshot: null, gongzhu: null, notice: null };
     this.socket = url ? io(url, { autoConnect: false }) : io({ autoConnect: false });
 
     this.socket.on("connect", () => {
@@ -93,15 +98,17 @@ export class OnlineSession {
     });
     this.socket.on("disconnect", () => this.patch({ connection: "disconnected" }));
     this.socket.io.on("reconnect_attempt", () => this.patch({ connection: "connecting" }));
-    this.socket.on("room:update", (lobby) => this.patch({ lobby }));
+    // Back in the lobby the old table is gone; the next one may be a different game.
+    this.socket.on("room:update", (lobby) => this.patch(lobby.started ? { lobby } : { lobby, snapshot: null, gongzhu: null }));
     this.socket.on("session:replaced", () => {
       // Another tab took over this seat with the same token; stop auto-resuming here but keep storage for that tab.
       this.stored = null;
-      this.patch({ lobby: null, snapshot: null, resuming: false, notice: "This seat was opened in another tab or window." });
+      this.patch({ lobby: null, snapshot: null, gongzhu: null, resuming: false, notice: "This seat was opened in another tab or window." });
     });
     this.socket.on("game:update", (update: GameUpdate) => {
       this.patch({ snapshot: { ...update, sequence: ++this.sequence } });
     });
+    this.socket.on("gongzhu:update", (update: GongzhuUpdate) => this.patch({ gongzhu: update }));
     this.socket.on("game:reaction", (reaction: EmojiReaction) => {
       for (const listener of this.reactionListeners) listener(reaction);
     });
@@ -139,6 +146,10 @@ export class OnlineSession {
     this.forget();
   }
 
+  setGame(game: GameKind): Promise<SubmitResult> {
+    return this.ack<SubmitResult>("room:setGame", { game });
+  }
+
   setMode(deckMode: DeckMode): Promise<SubmitResult> {
     return this.ack<SubmitResult>("room:setMode", { deckMode });
   }
@@ -173,7 +184,7 @@ export class OnlineSession {
     this.stored = null;
     writeStored(null);
     this.sequence = 0;
-    this.patch({ lobby: null, snapshot: null, resuming: false, notice });
+    this.patch({ lobby: null, snapshot: null, gongzhu: null, resuming: false, notice });
   }
 
   dismissNotice(): void {
@@ -238,7 +249,7 @@ export class OnlineSession {
       subscribe: this.subscribe,
       getSnapshot: () => this.state.snapshot,
       send: (intent: TableIntent) => {
-        const revision = this.state.snapshot?.view.revision ?? 0;
+        const revision = (this.state.gongzhu ?? this.state.snapshot)?.view.revision ?? 0;
         return this.ack<SubmitResult>("game:intent", { intent, revision });
       },
       sendReaction: (emoji: ReactionEmoji) => this.ack<SubmitResult>("game:react", { emoji }),

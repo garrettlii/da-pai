@@ -12,6 +12,7 @@
 import { SEAT_NAMES, SEATS, type DeckMode, type Rng, type Seat } from "@shengji/game-engine";
 import {
   GameTable,
+  GongzhuTable,
   generateRoomCode,
   normalizeDisplayName,
   normalizeRoomCode,
@@ -23,6 +24,8 @@ import {
   tutorialDeck,
   type EmojiReaction,
   type ErrorInfo,
+  type GameKind,
+  type GongzhuTableUpdate,
   type JoinResponse,
   type LobbyState,
   parseAvatar,
@@ -47,11 +50,12 @@ export interface RoomPlayer {
 
 export interface Room {
   code: string;
+  game: GameKind;
   deckMode: DeckMode;
   allowHistory: boolean;
   players: (RoomPlayer | null)[];
   hostSeat: Seat | null;
-  table: GameTable | null;
+  table: GameTable | GongzhuTable | null;
   createdAt: number;
   lastActivity: number;
   unsubscribe: (() => void) | null;
@@ -72,7 +76,7 @@ export interface RoomManagerDeps {
   /** Before the match, a disconnected player's seat is freed after this long. */
   lobbyGraceMs?: number;
   onLobbyChange: (room: Room) => void;
-  onGameUpdate: (room: Room, update: TableUpdate) => void;
+  onGameUpdate: (room: Room, update: TableUpdate | GongzhuTableUpdate) => void;
   onReaction?: (room: Room, reaction: EmojiReaction) => void;
   /** A newer connection reclaimed this connection's seat with the same token. */
   onReplaced?: (connectionId: string) => void;
@@ -126,6 +130,7 @@ export class RoomManager {
     while (this.rooms.has(code)) code = generateRoomCode(this.deps.rng);
     const room: Room = {
       code,
+      game: "sheng-ji",
       deckMode: "two-deck",
       allowHistory: true,
       players: [null, null, null, null],
@@ -148,6 +153,7 @@ export class RoomManager {
     while (this.rooms.has(code)) code = generateRoomCode(this.deps.rng);
     const room: Room = {
       code,
+      game: "sheng-ji",
       deckMode: "one-deck",
       allowHistory: true,
       players: [null, null, null, null],
@@ -248,7 +254,7 @@ export class RoomManager {
     this.syncStandIns(room);
     if (room.hostSeat === null || !this.isConnected(room, room.hostSeat)) room.hostSeat = player.seat;
     this.deps.onLobbyChange(room);
-    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
+    if (room.table) this.deps.onGameUpdate(room, room.table.snapshot());
     return { ok: true, code: room.code, seat: player.seat, token: rawToken as string };
   }
 
@@ -286,6 +292,19 @@ export class RoomManager {
     this.afterDeparture(room);
   }
 
+  setGame(connectionId: string, game: unknown): SubmitResult {
+    const found = this.lookup(connectionId);
+    if (!found) return fail("NOT_SEATED", "You are not in a room.");
+    const { room, player } = found;
+    if (room.hostSeat !== player.seat) return fail("NOT_HOST", "Only the host can change the game.");
+    if (room.table) return fail("GAME_ALREADY_STARTED", "The game is locked once it begins.");
+    if (game !== "sheng-ji" && game !== "gong-zhu") return fail("INVALID_REQUEST", "Unknown game.");
+    room.game = game;
+    this.touch(room);
+    this.deps.onLobbyChange(room);
+    return { ok: true };
+  }
+
   setMode(connectionId: string, mode: unknown): SubmitResult {
     const found = this.lookup(connectionId);
     if (!found) return fail("NOT_SEATED", "You are not in a room.");
@@ -308,7 +327,7 @@ export class RoomManager {
     room.allowHistory = rawAllow;
     this.touch(room);
     this.deps.onLobbyChange(room);
-    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
+    if (room.table) this.deps.onGameUpdate(room, room.table.snapshot());
     return { ok: true };
   }
 
@@ -325,33 +344,40 @@ export class RoomManager {
 
   /** Creates and starts the room's table. */
   private launch(room: Room): void {
-    const table = new GameTable({
-      deckMode: room.deckMode,
+    const common = {
       rng: this.deps.rng,
       botSeats: SEATS.filter((s) => room.players[s]?.isBot),
       scheduler: this.deps.scheduler,
-      ...(room.tutorial
-        ? {
-            // The player is dealt an early 2 and the bots leave the race for the deal to them.
-            initialDeck: tutorialDeck(this.deps.rng),
-            timing: { ...TUTORIAL_TIMING, ...this.deps.timing },
-            botDeclareChanceDuringDeal: 0,
-          }
-        : { timing: this.deps.timing }),
-    });
+      timing: this.deps.timing,
+    };
+    const table =
+      room.game === "gong-zhu"
+        ? new GongzhuTable(common)
+        : new GameTable({
+            ...common,
+            deckMode: room.deckMode,
+            ...(room.tutorial
+              ? {
+                  // The player is dealt an early 2 and the bots leave the race for the deal to them.
+                  initialDeck: tutorialDeck(this.deps.rng),
+                  timing: { ...TUTORIAL_TIMING, ...this.deps.timing },
+                  botDeclareChanceDuringDeal: 0,
+                }
+              : {}),
+          });
     room.table = table;
     for (const seat of SEATS) {
       const p = room.players[seat];
       if (p && !p.isBot && !p.connectionId) table.setPresent(seat, false);
     }
     this.syncStandIns(room);
-    room.unsubscribe = table.subscribe((update) => {
+    room.unsubscribe = table.subscribe((update: TableUpdate | GongzhuTableUpdate) => {
       room.lastActivity = this.now();
       this.deps.onGameUpdate(room, update);
       if (update.taunt) this.deps.onReaction?.(room, { id: ++this.reactionSeq, ...update.taunt });
     });
     this.deps.onLobbyChange(room);
-    this.deps.onGameUpdate(room, { state: table.getState(), events: [] });
+    this.deps.onGameUpdate(room, table.snapshot());
     table.start();
   }
 
@@ -360,7 +386,7 @@ export class RoomManager {
     if (!found) return fail("NOT_SEATED", "You are not in a room.");
     const { room, player } = found;
     if (room.hostSeat !== player.seat) return fail("NOT_HOST", "Only the host can start a new match.");
-    if (!room.table || room.table.getState().phase !== "MATCH_COMPLETE") return fail("INVALID_REQUEST", "The match is not over yet.");
+    if (!room.table?.canEnd()) return fail("INVALID_REQUEST", "The game cannot end right now.");
     room.unsubscribe?.();
     room.unsubscribe = null;
     room.table.destroy();
@@ -403,6 +429,7 @@ export class RoomManager {
   lobbyFor(room: Room, you: Seat): LobbyState {
     return {
       code: room.code,
+      game: room.game,
       deckMode: room.deckMode,
       seats: this.seatInfos(room),
       started: room.table !== null,
@@ -509,7 +536,7 @@ export class RoomManager {
     this.syncStandIns(room);
     this.touch(room);
     this.deps.onLobbyChange(room);
-    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
+    if (room.table) this.deps.onGameUpdate(room, room.table.snapshot());
     return { ok: true, code: room.code, seat, token };
   }
 
@@ -545,7 +572,7 @@ export class RoomManager {
     }
     this.touch(room);
     this.deps.onLobbyChange(room);
-    if (room.table) this.deps.onGameUpdate(room, { state: room.table.getState(), events: [] });
+    if (room.table) this.deps.onGameUpdate(room, room.table.snapshot());
   }
 
   private bot(seat: Seat): RoomPlayer {

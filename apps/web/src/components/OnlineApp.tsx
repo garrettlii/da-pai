@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { PlayerGameView } from "@shengji/game-engine";
+import type { GongzhuView } from "@shengji/game-engine/gongzhu";
 import type { OnlineSession } from "../client/OnlineSession";
 import { GameScreen } from "./GameScreen";
+import { GongzhuScreen } from "./gongzhu/GongzhuScreen";
 import { Landing } from "./Landing";
 import { Lobby } from "./Lobby";
 
@@ -9,16 +11,20 @@ declare global {
   interface Window {
     /** Development/E2E only: this player's own projection (never present in production builds). */
     __SHENGJI_VIEW__?: PlayerGameView | null;
+    __GONGZHU_VIEW__?: GongzhuView | null;
   }
 }
 
 export function OnlineApp({ session, onPlayLocal }: { session: OnlineSession; onPlayLocal?: () => void }) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const view = state.snapshot?.view ?? null;
+  const gongzhuView = state.gongzhu?.view ?? null;
 
   useEffect(() => {
-    if (import.meta.env.DEV) window.__SHENGJI_VIEW__ = view;
-  }, [view]);
+    if (!import.meta.env.DEV) return;
+    window.__SHENGJI_VIEW__ = view;
+    window.__GONGZHU_VIEW__ = gongzhuView;
+  }, [view, gongzhuView]);
 
   if (!state.lobby) return <Landing session={session} state={state} onPlayLocal={onPlayLocal} />;
   if (state.lobby.tutorial && !state.snapshot) {
@@ -26,6 +32,19 @@ export function OnlineApp({ session, onPlayLocal }: { session: OnlineSession; on
       <div className="flex h-full items-center justify-center text-lg text-white" role="status">
         Starting the tutorial…
       </div>
+    );
+  }
+  if (state.lobby.started && state.gongzhu) {
+    return (
+      <GongzhuScreen
+        client={session.gameClient}
+        update={state.gongzhu}
+        roomCode={state.lobby.code}
+        isHost={state.lobby.seats[state.lobby.you]?.isHost === true}
+        connected={state.connection === "connected"}
+        onLeave={() => void session.leave()}
+        onEndGame={() => void session.newMatch()}
+      />
     );
   }
   if (!state.lobby.started || !state.snapshot) return <Lobby session={session} lobby={state.lobby} />;

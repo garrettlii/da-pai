@@ -1,19 +1,21 @@
 /**
  * Lobby seat choice, host-added bots, bot stand-ins for disconnected players,
- * and rejoining a started match under the same name.
+ * and rejoining a started match under the same name. Rooms work alike for both games.
  */
 import { expect, test } from "@playwright/test";
-import { closePlayers, createRoom, joinRoom, openPlayers } from "./helpers.js";
+import { chooseGame, closePlayers, createRoom, joinRoom, openPlayers } from "./helpers.js";
 
 const SHOTS = process.env.SHENGJI_SHOTS_DIR;
 
-test("players pick seats, the host fills the rest with bots, and a dropped player rejoins by name", async ({ browser }) => {
+for (const [game, title] of [["sheng-ji", "Sheng Ji"], ["gong-zhu", "Gong Zhu"]] as const) test(`${title}: players pick seats, the host fills the rest with bots, and a dropped player rejoins by name`, async ({ browser }) => {
   const players = await openPlayers(browser, ["Host", "Pat"]);
   const [host, pat] = players as [(typeof players)[0], (typeof players)[0]];
   try {
     const code = await createRoom(host);
     await joinRoom(pat, code);
-    // Pat lands in East but moves to South, the host's partner.
+    await chooseGame(host, game);
+    await expect(pat.page.getByTestId(`game-${game}`)).toBeChecked();
+    // Pat lands in East but moves to South, opposite the host.
     await expect(pat.page.getByTestId("lobby-seat-1")).toContainText("Pat");
     await pat.page.getByTestId("sit-2").click();
     await expect(host.page.getByTestId("lobby-seat-2")).toContainText("Pat");
@@ -32,7 +34,7 @@ test("players pick seats, the host fills the rest with bots, and a dropped playe
     // Pat drops out: a bot stands in, shown at the host's table.
     await pat.context.close();
     await expect(host.page.getByTestId("seat-2")).toHaveAttribute("aria-label", /disconnected/);
-    await expect(host.page.getByTestId("seat-2")).toContainText("bot playing");
+    if (game === "sheng-ji") await expect(host.page.getByTestId("seat-2")).toContainText("bot playing");
     if (SHOTS) await host.page.screenshot({ path: `${SHOTS}/table-standin.png` });
 
     // Pat comes back from a fresh browser and joins with the same name (different case).
