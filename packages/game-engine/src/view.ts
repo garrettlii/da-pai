@@ -10,7 +10,7 @@
  */
 import type { Card, Rank, Suit } from "./cards.js";
 import type { Declaration } from "./declaration.js";
-import { attackingTeam, handSizeToDeal, isTrumpLocked } from "./game.js";
+import { attackingTeam, canRevolt, declareRank, handSizeToDeal, isTrumpLocked } from "./game.js";
 import type { RuleSet } from "./rules.js";
 import type { Seat, Team } from "./seats.js";
 import type { CompletedTrick, GamePhase, GameState, RoundResult, ThrowFailure, Trick, TrumpResolution } from "./state.js";
@@ -22,15 +22,20 @@ export interface PlayerGameView {
   rules: RuleSet;
   teamLevels: Record<Team, Rank>;
   roundNumber: number;
-  /** Provisional (North) until someone declares when `dealerByDeclaration` is set. */
+  /** Provisional until someone declares when `dealerByDeclaration` is set. */
   dealer: Seat;
-  /** 抢庄 first round: whoever's declaration sets trump takes the deal. */
+  /** 抢庄 (first round, or after a 造反): whoever's declaration sets trump takes the deal. */
   dealerByDeclaration: boolean;
-  /** Times this round was redealt because nobody declared. */
+  /** Times this round was redealt (nobody declared, or a 造反). */
   redeals: number;
   defendingTeam: Team;
   attackingTeam: Team;
+  /** This round's level; the viewer's own team level while the deal is still up for grabs (抢庄). */
   levelRank: Rank;
+  /** Rank this player may declare trump with (differs per team while the deal can be stolen). */
+  declareRank: Rank;
+  /** 造反: this player may force a redeal right now. */
+  canRevolt: boolean;
   trumpSuit: Suit | null;
   trump: TrumpResolution | null;
   trumpLocked: boolean;
@@ -74,7 +79,9 @@ export function getPlayerView(state: GameState, seat: Seat): PlayerGameView {
     redeals: round.redeals,
     defendingTeam: state.defendingTeam,
     attackingTeam: attackingTeam(state),
-    levelRank: state.levelRank,
+    levelRank: round.trump ? state.levelRank : declareRank(state, seat),
+    declareRank: declareRank(state, seat),
+    canRevolt: canRevolt(state, seat),
     trumpSuit: round.trump?.suit ?? null,
     trump: round.trump,
     trumpLocked: isTrumpLocked(state),

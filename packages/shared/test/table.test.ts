@@ -81,6 +81,46 @@ describe("GameTable", () => {
     scheduler.runAll(10_000);
   });
 
+  describe("revolting (造反)", () => {
+    /** One deck, seat 1 (a bot) deals; `poorSeat` holds no points and the kitty's 2 sets trump. Stops when burying starts. */
+    function atBury(poorSeat: Seat, botDeclareChanceDuringDeal?: number) {
+      const scheduler = new ManualScheduler();
+      const poor = parseCards("3S 4S 6S 8S 9S JS QS AS 3H 4H 6H 8H");
+      const initialDeck = arrangeDeck({ deckMode: "one-deck", dealer: 1, hands: { [poorSeat]: poor }, kitty: parseCards("2S 2H 2C 2D") });
+      const t = new GameTable({
+        deckMode: "one-deck",
+        rng: createSeededRng("revolt"),
+        botSeats: [1, 2, 3],
+        timing: DEFAULT_TIMING,
+        scheduler,
+        initialDeck,
+        firstDealer: 1,
+        botDeclareChanceDuringDeal,
+      });
+      t.start();
+      for (let i = 0; i < 1000 && t.getState().phase !== "DEALER_BURY"; i++) scheduler.step();
+      return { t, scheduler };
+    }
+
+    it("a bot dealer waits before burying, so a human can revolt", () => {
+      const { t, scheduler } = atBury(0);
+      scheduler.advance(DEFAULT_TIMING.revoltWindowMs - 1);
+      expect(t.getState().phase).toBe("DEALER_BURY");
+      expect(t.submit(0, { type: "REVOLT" }).ok).toBe(true);
+      expect(t.getState()).toMatchObject({ phase: "DEALING_AND_DECLARING", round: { redeals: 1, dealerByDeclaration: true } });
+      scheduler.runAll(10_000);
+    });
+
+    it("an attacking bot with no points revolts, except at a tutorial table", () => {
+      const { t, scheduler } = atBury(2); // seat 2 attacks: seat 1 deals
+      scheduler.advance(DEFAULT_TIMING.botDelayMs);
+      expect(t.getState().round.redeals).toBe(1);
+      const tutorial = atBury(2, 0);
+      tutorial.scheduler.advance(DEFAULT_TIMING.revoltWindowMs);
+      expect(tutorial.t.getState()).toMatchObject({ phase: "PLAYING", round: { redeals: 0 } });
+    });
+  });
+
   describe("first round (抢庄)", () => {
     /** Only North (the human) holds a 2; the other 2s are in the kitty. */
     function onlyHumanCanDeclare() {

@@ -39,7 +39,7 @@ function finishRound(state: GameState): GameState {
   for (let guard = 0; guard < 5000 && s.phase !== "ROUND_SCORING" && s.phase !== "MATCH_COMPLETE"; guard++) {
     for (const seat of SEATS) {
       const command = chooseBotCommand(getPlayerView(s, seat), rng, { declareChance: 0, throwChance: 0 });
-      if (command) s = run(s, command, { rng }).state;
+      if (command && command.type !== "REVOLT") s = run(s, command, { rng }).state;
     }
   }
   return s;

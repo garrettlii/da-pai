@@ -43,6 +43,18 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
     ? `You and ${partner} are defending: keep 5s, 10s and Ks away from the attackers. Hold them under ${unit} points and your team goes up a level and keeps defending; the fewer they get, the more you go up.`
     : `You and ${partner} are attacking: win tricks that hold 5s, 10s and Ks. Reach ${unit} points and your team takes over the defense; every further ${unit} also moves you up a level.`;
 
+  // 抢庄 also happens after a 造反, when the teams may be at different levels.
+  const stealWhen = view.roundNumber === 1 ? "In the first round" : "After a revolt";
+
+  if (view.canRevolt) {
+    const points = totalPoints(view.hand);
+    return {
+      title: "You can revolt (造反)",
+      text: `Your hand holds ${points === 0 ? "no points: no 5, 10 or K" : `only ${points} points`}. You may revolt: the cards are shuffled and dealt again, and whoever shows their own team's level card first takes the deal.`,
+      tip: defending ? "Your team already has the deal, so you may prefer to carry on." : "It's a chance to steal the deal. Press Revolt, or carry on as normal.",
+    };
+  }
+
   switch (view.phase) {
     case "DEALING_AND_DECLARING": {
       if (view.declaration) {
@@ -63,12 +75,12 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
         return holdsLevelCard
           ? {
               title: `You have a ${level} — grab the deal!`,
-              text: `In the first round, the first player to show a ${level} takes the deal (抢庄): its suit becomes trump, they pick up the kitty and lead the first trick, and their team defends.`,
+              text: `${stealWhen}, the first player to show their team's level card takes the deal (抢庄): its suit becomes trump, they pick up the kitty and lead the first trick, and their team defends.`,
               tip: `Be quick: click your ${level} in your hand, then press Declare (亮主) before a bot shows one.`,
             }
           : {
               title: "Dealing",
-              text: `Cards are dealt one at a time. Both teams start at level 2, so ${level}s are the level cards. In the first round, whoever shows a ${level} first takes the deal and picks trump.`,
+              text: `Cards are dealt one at a time. Your team is at level ${level}, so ${level}s are your level cards. ${stealWhen}, whoever shows their team's level card first takes the deal and picks trump.`,
               tip: `Watch your hand for a ${level}. ${trumpOrder}`,
             };
       }
@@ -94,7 +106,7 @@ export function tutorialTip(view: PlayerGameView, nameOf: (seat: Seat) => string
       if (view.trump === null) {
         return {
           title: "Last call",
-          text: `Nobody has shown a ${level}. If everyone passes, the cards are shuffled and redealt.`,
+          text: `Nobody has shown a level card. If everyone passes, the cards are shuffled and redealt.`,
           tip: holdsLevelCard ? `You hold a ${level} — select it and press Declare now to take the deal.` : "You have nothing to declare, so press Pass.",
         };
       }

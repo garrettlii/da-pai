@@ -71,6 +71,11 @@ After making changes:
 - First round only (抢庄): whoever's declaration sets trump takes the deal and
   their team defends; a 2-deck pair override takes the deal over; nobody
   declaring means a redeal (no kitty reveal in round 1).
+- 造反 (revolt): from the end of dealing until the dealer buries, a player whose
+  current hand holds 0 points (1-deck) or at most 15 (2-deck) may force a redeal.
+  The dealer's hand includes the kitty once picked up. The deal is then up for
+  grabs (抢庄) again, each team declaring its own level; nobody declaring means
+  another redeal.
 - Levels cap at Ace. A team wins the match only by holding the defense at Ace.
 
 If anything appears ambiguous, consult GAMERULES.md. Do not silently substitute

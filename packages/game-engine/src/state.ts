@@ -85,13 +85,13 @@ export interface RoundState {
   /** First seat to receive a card: the dealer, or North while the first deal is still up for grabs. */
   dealStart: Seat;
   /**
-   * 抢庄 — first round of the match only. There is no dealer yet: whoever's
-   * declaration ends up setting trump (including a pair 反主) becomes the
-   * dealer and their team defends. If nobody declares, the cards are redealt
-   * instead of revealing the kitty.
+   * 抢庄 — first round of the match, and any round after a 造反. There is no
+   * dealer yet: whoever's declaration ends up setting trump (including a pair
+   * 反主) becomes the dealer and their team defends at its own level. If nobody
+   * declares, the cards are redealt instead of revealing the kitty.
    */
   dealerByDeclaration: boolean;
-  /** How many times this round was redealt because nobody declared. */
+  /** How many times this round was redealt (nobody declared, or a 造反). */
   redeals: number;
   /** Number of hand cards dealt so far. */
   dealtCount: number;

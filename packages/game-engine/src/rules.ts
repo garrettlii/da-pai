@@ -36,6 +36,8 @@ export interface RuleSet {
   kittyPointMultiplier: 2;
   allowPairToOverrideSingleTrump: boolean;
   allowPairToOverridePairTrump: false;
+  /** 造反: a player holding at most this many points before play starts may force a redeal. */
+  revoltMaxHandPoints: number;
   jokersCanDeclareTrump: false;
   noBidKittyReveal: true;
   tiedKittySuitResolution: "last-revealed";
@@ -53,6 +55,7 @@ export const ONE_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 12,
   totalPoints: 100,
   baseAttackScore: 40,
+  revoltMaxHandPoints: 0,
   defenderTiers: [
     { maxAttackScore: 0, levels: 2 },
     { maxAttackScore: 35, levels: 1 },
@@ -77,6 +80,7 @@ export const TWO_DECK_RULES: RuleSet = Object.freeze({
   cardsPerPlayer: 25,
   totalPoints: 200,
   baseAttackScore: 80,
+  revoltMaxHandPoints: 15,
   defenderTiers: [
     { maxAttackScore: 0, levels: 3 },
     { maxAttackScore: 35, levels: 2 },

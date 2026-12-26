@@ -5,6 +5,7 @@ describe("parseTableIntent (untrusted client input)", () => {
   it("accepts player intents and strips unknown fields such as a spoofed seat", () => {
     expect(parseTableIntent({ type: "PLAY_CARDS", cardIds: ["0-AS"], seat: 3, extra: true })).toEqual({ type: "PLAY_CARDS", cardIds: ["0-AS"] });
     expect(parseTableIntent({ type: "PASS_DECLARATION", seat: 1 })).toEqual({ type: "PASS_DECLARATION" });
+    expect(parseTableIntent({ type: "REVOLT", seat: 1 })).toEqual({ type: "REVOLT" });
     expect(parseTableIntent({ type: "READY_FOR_NEXT_ROUND" })).toEqual({ type: "READY_FOR_NEXT_ROUND" });
   });
 

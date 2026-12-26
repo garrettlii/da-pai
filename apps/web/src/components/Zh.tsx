@@ -9,6 +9,7 @@ export const PINYIN: Record<string, string> = {
   级牌: "jí pái",
   打: "dǎ",
   抢庄: "qiǎng zhuāng",
+  造反: "zào fǎn",
   亮主: "liàng zhǔ",
   反主: "fǎn zhǔ",
   加固: "jiā gù",

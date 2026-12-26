@@ -126,7 +126,7 @@ async function drive(all: TestClient[], until: (phase: GamePhase) => boolean, ti
       const result = await c.intent(intent, view.revision);
       // Declarations and passes race each other in real time (抢庄), so a client acting on a
       // slightly old view may lose; turn-based actions may only fail on a stale revision.
-      const racy = command.type === "DECLARE_TRUMP" || command.type === "PASS_DECLARATION";
+      const racy = command.type === "DECLARE_TRUMP" || command.type === "PASS_DECLARATION" || command.type === "REVOLT";
       if (!result.ok && !racy && result.error.code !== "STALE_REVISION") throw new Error(`${command.type}: ${result.error.message}`);
       acted = true;
     }

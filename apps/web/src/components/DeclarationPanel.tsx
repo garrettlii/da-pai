@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { PlayerGameView } from "@shengji/game-engine";
 import { DEFAULT_TIMING, type TableMeta } from "@shengji/shared";
 import { PlayingCard } from "./PlayingCard";
-import { playerDisplayName } from "../ui/labels";
+import { playerDisplayName, stealTarget } from "../ui/labels";
 import { useChineseOnly } from "../ui/locale";
 import { Zh } from "./Zh";
 
@@ -62,11 +62,11 @@ export function DeclarationPanel({ view, meta, onPass }: DeclarationPanelProps) 
     if (zhOnly) {
       hintNode = lastCall ? (
         <>
-          无人亮 {view.levelRank}。现在可<Zh>亮主</Zh>，否则将重新洗牌发牌。
+          无人亮 {stealTarget(view, true)}。现在可<Zh>亮主</Zh>，否则将重新洗牌发牌。
         </>
       ) : view.dealerByDeclaration ? (
         <>
-          <Zh>抢庄</Zh> — 先亮出 {view.levelRank} 者定主拿<Zh>底牌</Zh>并领出首轮。大小王不能<Zh>亮主</Zh>。
+          <Zh>抢庄</Zh> — 先亮出 {stealTarget(view, true)} 者定主拿<Zh>底牌</Zh>并领出首轮。大小王不能<Zh>亮主</Zh>。
         </>
       ) : (
         <>
@@ -75,10 +75,10 @@ export function DeclarationPanel({ view, meta, onPass }: DeclarationPanelProps) 
       );
     } else {
       hintNode = lastCall ? (
-        `Nobody has shown a ${view.levelRank}. Declare now, or the cards are shuffled and dealt again.`
+        `Nobody has shown a ${stealTarget(view)}. Declare now, or the cards are shuffled and dealt again.`
       ) : view.dealerByDeclaration ? (
         <>
-          <Zh>抢庄</Zh> — the first player to select a {view.levelRank} and press Declare sets trump, takes the kitty and leads. Jokers can never declare.
+          <Zh>抢庄</Zh> — the first player to select a {stealTarget(view)} and press Declare sets trump, takes the kitty and leads. Jokers can never declare.
         </>
       ) : (
         <>

@@ -1,6 +1,6 @@
 import { analyzeLead, SUIT_NAME, type GameEvent, type PlayerGameView, type Seat } from "@shengji/game-engine";
 import type { TableMeta } from "@shengji/shared";
-import { cardsText, cardText, playerDisplayName, SUIT_NAME_ZH, TEAM_NAME_ZH } from "./labels";
+import { cardsText, cardText, playerDisplayName, stealTarget, SUIT_NAME_ZH, TEAM_NAME_ZH } from "./labels";
 
 export type Tone = "info" | "good" | "warn" | "bad";
 
@@ -53,14 +53,20 @@ export function describeEvent(
     }
     case "NO_DECLARATION_YET":
       return {
-        text: `Nobody has shown a ${view.levelRank} — last call before a redeal.`,
-        zhText: `无人亮${view.levelRank} — 最后机会，否则重新发牌。`,
+        text: `Nobody has shown a ${stealTarget(view)} — last call before a redeal.`,
+        zhText: `无人亮 ${stealTarget(view, true)} — 最后机会，否则重新发牌。`,
         tone: "warn",
       };
     case "CARDS_REDEALT":
       return {
         text: `Nobody declared — reshuffling and dealing again (redeal #${event.redeals}).`,
         zhText: `无人亮主 — 重新洗牌发牌（第${event.redeals}次重发）。`,
+        tone: "warn",
+      };
+    case "REVOLTED":
+      return {
+        text: `${who(view, meta, event.seat, false)} revolted (造反) — reshuffling. The deal is up for grabs again (抢庄)!`,
+        zhText: `${who(view, meta, event.seat, true)}造反 — 重新洗牌发牌，重新抢庄！`,
         tone: "warn",
       };
     case "KITTY_REVEAL_STARTED":

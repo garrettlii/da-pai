@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { GamePhase, PlayerGameView, RuleSet } from "@shengji/game-engine";
 import { roundOutcome, SUIT_SYMBOL, teamOf } from "@shengji/game-engine";
 import type { TableMeta } from "@shengji/shared";
-import { isDealUpForGrabs, isRedSuit, PHASE_LABEL, playerDisplayName, suitName } from "../ui/labels";
+import { isDealUpForGrabs, isRedSuit, PHASE_LABEL, playerDisplayName, stealTarget, suitName } from "../ui/labels";
 import { toggleChineseOnly, useChineseOnly } from "../ui/locale";
 import { sfx } from "../ui/sfx";
 import { CapturedPointsTray } from "./TableAnchors";
@@ -163,11 +163,11 @@ export function StatusBar({
               <span className="text-amber-200">
                 {zhOnly ? (
                   <>
-                    未定 — 谁先亮 {view.levelRank} 谁做<Zh placement="bottom">庄</Zh> (<Zh placement="bottom">抢庄</Zh>)
+                    未定 — 谁先亮 {stealTarget(view, true)} 谁做<Zh placement="bottom">庄</Zh> (<Zh placement="bottom">抢庄</Zh>)
                   </>
                 ) : (
                   <>
-                    Undecided — first {view.levelRank} shown takes the deal (<Zh placement="bottom">抢庄</Zh>)
+                    Undecided — first {stealTarget(view)} shown takes the deal (<Zh placement="bottom">抢庄</Zh>)
                   </>
                 )}
               </span>

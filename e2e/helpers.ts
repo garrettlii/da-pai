@@ -105,10 +105,14 @@ export async function act(player: Player, rng: Rng): Promise<boolean> {
       if (!(await page.getByTestId("pass-declaration").isVisible())) return false;
       await page.getByTestId("pass-declaration").click();
       break;
+    case "REVOLT":
+      if (!(await page.getByTestId("revolt-button").isVisible())) return false;
+      await page.getByTestId("revolt-button").click();
+      break;
     case "DECLARE_TRUMP": {
       // Only offered by the bot policy in the first-round last call (抢庄), where passing would redeal.
       const wanted = [...command.cardIds].sort().join();
-      const option = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules).find(
+      const option = getDeclarationOptions(view.hand, view.declaration, view.declareRank, view.rules).find(
         (o) => o.cards.map((c) => c.id).sort().join() === wanted,
       );
       if (!option) return false;
@@ -120,7 +124,7 @@ export async function act(player: Player, rng: Rng): Promise<boolean> {
       break;
     }
   }
-  if (command.type === "DECLARE_TRUMP" || command.type === "PASS_DECLARATION") {
+  if (command.type === "DECLARE_TRUMP" || command.type === "PASS_DECLARATION" || command.type === "REVOLT") {
     // Declarations race in real time (抢庄): another player may have got there first.
     await page.waitForFunction((rev) => (window.__SHENGJI_VIEW__?.revision ?? rev) > rev, view.revision, { timeout: 5_000 }).catch(() => {});
     return true;

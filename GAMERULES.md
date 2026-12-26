@@ -120,6 +120,8 @@ interface RuleSet {
 
   baseAttackScore: number;
 
+  revoltMaxHandPoints: number;
+
   kittyPointMultiplier: 2;
 
   allowPairToOverrideSingleTrump: boolean;
@@ -145,6 +147,7 @@ ONE_DECK:
 6 kitty cards
 100 total points
 40-point base threshold
+造反 with 0 points in hand
 pairs disabled
 tractors disabled
 
@@ -154,6 +157,7 @@ TWO_DECK:
 8 kitty cards
 200 total points
 80-point base threshold
+造反 with at most 15 points in hand
 pairs enabled
 tractors enabled
 ```
@@ -1158,7 +1162,29 @@ team is fixed in advance. Everyone races to show a 2:
   deal. Reinforcing your own single into a pair keeps the deal.
 - If nobody declares by the end of dealing (after a short last call), shuffle
   and redeal. There is no 翻底牌 in the first round.
-- From round 2 on, the dealer moves as above.
+- From round 2 on, the dealer moves as above, unless a player revolts (below).
+
+## 造反 / revolting against a pointless hand (house rule, added by the project owner)
+
+A player dealt almost no point cards (5, 10, K) may throw the deal out:
+
+- **Who:** a player whose hand holds 0 points in one-deck mode, or at most 15
+  points in two-deck mode. Revolting is optional.
+- **When:** from the end of dealing until the dealer has buried the kitty.
+- **The dealer's kitty counts.** The hand is judged as it is right now, so a
+  dealer who picks up points with the kitty can no longer revolt. The other
+  players may still revolt while the dealer is burying.
+- **Effect:** all cards are shuffled and redealt in the same round. The old
+  trump and dealer no longer count, and the deal is up for grabs as in 抢庄.
+- **Each team declares its own level.** With Team A at 7 and Team B at 2, Team A
+  shows a 7 to stay in control and Team B shows a 2 to steal it. The declaration
+  that sets trump also sets the dealer, the defending team and the level rank.
+- The §10–12 override rules are unchanged: in two-deck mode a pair of one team's
+  level overrides a single of the other team's level.
+- If nobody declares, there is a last call and then another redeal. There is no
+  翻底牌.
+- No levels are won or lost. A redealt hand may be revolted against again.
+- The next round's dealer follows from whoever took the deal.
 
 ---
 
@@ -2029,6 +2055,9 @@ Pair may NOT override another pair.
 
 If nobody declares:
 reveal kitty cards publicly one by one.
+
+造反 (§34): before the kitty is buried, a player with 0 points (1-deck) or at
+most 15 (2-deck) may force a redeal; both teams then race to show their own level.
 
 If a level card appears:
 its suit becomes trump.

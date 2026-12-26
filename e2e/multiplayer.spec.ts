@@ -116,7 +116,7 @@ test("two-deck: a player declares trump through the UI and the round is playable
     for (let attempt = 0; attempt < 200 && !declared; attempt++) {
       for (const p of players) {
         const v = await viewOf(p.page);
-        const option = v && getDeclarationOptions(v.hand, v.declaration, v.levelRank, v.rules)[0];
+        const option = v && getDeclarationOptions(v.hand, v.declaration, v.declareRank, v.rules)[0];
         // Select the card(s), then Declare; this fails only if the window just closed.
         if (option) {
           declared = await declareFromHand(p.page, option).then(

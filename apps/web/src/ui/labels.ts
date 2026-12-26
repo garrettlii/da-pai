@@ -1,9 +1,12 @@
 import {
+  otherTeam,
   SEAT_NAMES,
   SUIT_NAME,
   SUIT_SYMBOL,
+  teamOf,
   type Card,
   type GamePhase,
+  type PlayerGameView,
   type Seat,
   type Suit,
   type Team,
@@ -94,9 +97,17 @@ export const PHASE_LABEL_ZH: Record<GamePhase, string> = {
   MATCH_COMPLETE: "全胜结束",
 };
 
-/** 抢庄: first round, nobody has declared yet, so there is no dealer or defending team yet. */
+/** 抢庄 (first round, or after a 造反): nobody has declared yet, so there is no dealer or defending team yet. */
 export function isDealUpForGrabs(view: { dealerByDeclaration: boolean; declaration: unknown }): boolean {
   return view.dealerByDeclaration && view.declaration === null;
+}
+
+/** 抢庄: the card(s) that take the deal. After a 造反 the two teams may be at different levels. */
+export function stealTarget(view: PlayerGameView, zhOnly = false): string {
+  const mine = view.teamLevels[teamOf(view.seat)];
+  const theirs = view.teamLevels[otherTeam(teamOf(view.seat))];
+  if (mine === theirs) return mine;
+  return zhOnly ? `${mine}（你方）或 ${theirs}（对方）` : `${mine} (your team) or ${theirs} (theirs)`;
 }
 
 export type RelativePosition = "bottom" | "right" | "top" | "left";

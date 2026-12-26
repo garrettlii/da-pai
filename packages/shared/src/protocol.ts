@@ -25,6 +25,7 @@ export function parseTableIntent(raw: unknown): TableIntent | null {
   const { type, cardIds } = raw as Record<string, unknown>;
   switch (type) {
     case "PASS_DECLARATION":
+    case "REVOLT":
     case "READY_FOR_NEXT_ROUND":
       return { type };
     case "DECLARE_TRUMP":

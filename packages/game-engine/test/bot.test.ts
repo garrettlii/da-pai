@@ -25,7 +25,7 @@ function randomBot(view: PlayerGameView, rng: Rng): PlayerCommand | null {
     case "DEALING_AND_DECLARING":
     case "KITTY_TRUMP_REVEAL":
     case "TRUMP_FINALIZATION": {
-      const choices = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules);
+      const choices = getDeclarationOptions(view.hand, view.declaration, view.declareRank, view.rules);
       const lastCall = view.phase === "TRUMP_FINALIZATION" && view.trump === null;
       if (choices.length > 0 && (lastCall || rng.nextInt(100) < 35)) {
         return { type: "DECLARE_TRUMP", seat, cardIds: (choices[rng.nextInt(choices.length)]?.cards ?? []).map((c) => c.id) };

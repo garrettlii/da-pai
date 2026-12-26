@@ -18,6 +18,9 @@
  *        reveal (a two-deck single still gets a TRUMP_FINALIZATION window).
  *   TRUMP_FINALIZATION: pair overrides allowed until all four pass or the
  *        server finalizes (timeout).
+ *   造反: between the end of dealing and the bury, a player with too few points
+ *        may revolt: the cards are redealt and the deal is up for grabs (抢庄)
+ *        again, each team declaring with its own level.
  *   → dealer picks up the kitty → DEALER_BURY → PLAYING → ROUND_SCORING
  *   → START_NEXT_ROUND (roles swap only if the attackers took over) … → MATCH_COMPLETE.
  *
@@ -36,7 +39,7 @@ import { shuffle, type Rng } from "./rng.js";
 import { getRuleSet, type DeckMode, type RuleSet } from "./rules.js";
 import { kittyScore, nextDealer, roundOutcome } from "./scoring.js";
 import { nextSeat, otherTeam, seatAfter, teamOf, type Seat, type Team } from "./seats.js";
-import type { CompletedTrick, GameState, RoundResult, RoundState, TrumpResolution } from "./state.js";
+import type { CompletedTrick, GamePhase, GameState, RoundResult, RoundState, TrumpResolution } from "./state.js";
 import { evaluateThrow } from "./throws.js";
 import { analyzeLead, determineTrickWinner, validateFollow } from "./trick.js";
 
@@ -45,6 +48,7 @@ export type GameCommand =
   | { type: "DEAL_ALL" }
   | { type: "DECLARE_TRUMP"; seat: Seat; cardIds: string[] }
   | { type: "PASS_DECLARATION"; seat: Seat }
+  | { type: "REVOLT"; seat: Seat }
   | { type: "FINALIZE_TRUMP" }
   | { type: "ADVANCE_KITTY_REVEAL" }
   | { type: "BURY_CARDS"; seat: Seat; cardIds: string[] }
@@ -62,11 +66,13 @@ export type GameEvent =
   | { type: "CARD_DEALT"; seat: Seat }
   | { type: "DEALING_COMPLETE" }
   | { type: "TRUMP_DECLARED"; declaration: Declaration }
-  /** 抢庄: a declaration gave this seat the deal (first round only). */
+  /** 抢庄: a declaration gave this seat the deal (first round, or after a 造反). */
   | { type: "DEALER_CHANGED"; dealer: Seat; defendingTeam: Team }
-  /** First round: dealing ended with no declaration; last call before a redeal. */
+  /** 抢庄: dealing ended with no declaration; last call before a redeal. */
   | { type: "NO_DECLARATION_YET" }
   | { type: "CARDS_REDEALT"; redeals: number }
+  /** 造反: this seat forced a redeal; the deal is up for grabs again. */
+  | { type: "REVOLTED"; seat: Seat }
   | { type: "DECLARATION_PASSED"; seat: Seat }
   | { type: "KITTY_REVEAL_STARTED" }
   | { type: "KITTY_CARD_REVEALED"; card: Card; index: number }
@@ -83,8 +89,8 @@ export type CommandResult = { ok: true; state: GameState; events: GameEvent[] } 
 
 export interface CommandContext {
   /**
-   * Required unless `deck` is given by START_NEXT_ROUND, and by a first-round
-   * redeal (FINALIZE_TRUMP or the last PASS_DECLARATION with nobody declared).
+   * Required unless `deck` is given by START_NEXT_ROUND, and by a redeal
+   * (REVOLT, or FINALIZE_TRUMP / the last PASS_DECLARATION with nobody declared).
    */
   rng?: Rng;
   /** Explicit deck order for the next round (tests / debug tools). */
@@ -188,6 +194,18 @@ export function attackingTeam(state: GameState): Team {
   return otherTeam(state.defendingTeam);
 }
 
+/** The rank `seat` may declare with: while the deal can be stolen (抢庄), each team plays for its own level. */
+export function declareRank(state: GameState, seat: Seat): Rank {
+  return state.round.dealerByDeclaration ? state.teamLevels[teamOf(seat)] : state.levelRank;
+}
+
+const REVOLT_PHASES: ReadonlySet<GamePhase> = new Set(["KITTY_TRUMP_REVEAL", "TRUMP_FINALIZATION", "DEALER_BURY"]);
+
+/** 造反: judged on the cards held right now, so the dealer's hand includes the kitty once picked up. */
+export function canRevolt(state: GameState, seat: Seat): boolean {
+  return REVOLT_PHASES.has(state.phase) && totalPoints(state.round.hands[seat]) <= state.rules.revoltMaxHandPoints;
+}
+
 export function isTrumpLocked(state: GameState): boolean {
   const trump = state.round.trump;
   if (!trump) return false;
@@ -243,7 +261,7 @@ function completeDealing(state: GameState, events: Events): void {
       state.round.finalizationPasses = [];
     }
   } else if (state.round.dealerByDeclaration) {
-    // 抢庄: no kitty reveal in the first round. Last call to declare, then redeal.
+    // 抢庄: no kitty reveal. Last call to declare, then redeal.
     state.phase = "TRUMP_FINALIZATION";
     state.round.finalizationPasses = [];
     events.push({ type: "NO_DECLARATION_YET" });
@@ -253,17 +271,26 @@ function completeDealing(state: GameState, events: Events): void {
   }
 }
 
-/** First round with no declaration: shuffle and deal again (the deal is still up for grabs). */
-function redeal(state: GameState, ctx: CommandContext, events: Events): RuleViolation | null {
-  if (!state.round.dealerByDeclaration) throw new Error("redeal outside a first-round steal");
+/** Shuffle and deal again with the deal up for grabs (抢庄). */
+function redeal(state: GameState, ctx: CommandContext): RuleViolation | null {
   const deck = resolveDeck(state.rules, ctx.deck, ctx.rng);
   if (!Array.isArray(deck)) return deck;
   const redeals = state.round.redeals + 1;
   state.round = newRound(state.rules, deck, state.round.dealStart, true);
   state.round.redeals = redeals;
   state.phase = "DEALING_AND_DECLARING";
-  events.push({ type: "CARDS_REDEALT", redeals });
   return null;
+}
+
+function handleRevolt(state: GameState, seat: Seat, ctx: CommandContext, events: Events): RuleViolation | null {
+  if (!REVOLT_PHASES.has(state.phase)) return wrongPhase(state);
+  if (!canRevolt(state, seat)) {
+    const max = state.rules.revoltMaxHandPoints;
+    return violation("CANNOT_REVOLT", max === 0 ? "You can only revolt with no points in your hand." : `You can only revolt with ${max} points or fewer in your hand.`);
+  }
+  const error = redeal(state, ctx);
+  if (!error) events.push({ type: "REVOLTED", seat });
+  return error;
 }
 
 /** Trump is final: the dealer picks up the whole kitty (revealed cards included) and must bury. */
@@ -286,7 +313,7 @@ function handleDeclare(state: GameState, seat: Seat, cardIds: string[], events: 
   if (round.trump && round.trump.source !== "declaration") {
     return violation("TRUMP_ALREADY_LOCKED", "Trump was already determined by the kitty.");
   }
-  const check = checkDeclaration(taken.cards, round.declaration, state.levelRank, state.rules);
+  const check = checkDeclaration(taken.cards, round.declaration, declareRank(state, seat), state.rules);
   if (!check.ok) return check.error;
   const declaration: Declaration = { seat, kind: check.kind, suit: check.suit, cards: taken.cards };
   round.declaration = declaration;
@@ -321,9 +348,13 @@ function handlePass(state: GameState, seat: Seat, ctx: CommandContext, events: E
   return null;
 }
 
-/** End of the 反主 / last-call window: finalize trump, or redeal if nobody declared (first round). */
+/** End of the 反主 / last-call window: finalize trump, or redeal if nobody declared (抢庄). */
 function closeFinalization(state: GameState, ctx: CommandContext, events: Events): RuleViolation | null {
-  if (!state.round.trump) return redeal(state, ctx, events);
+  if (!state.round.trump) {
+    const error = redeal(state, ctx);
+    if (!error) events.push({ type: "CARDS_REDEALT", redeals: state.round.redeals });
+    return error;
+  }
   finalizeTrump(state, events);
   return null;
 }
@@ -516,6 +547,8 @@ function dispatch(state: GameState, command: GameCommand, ctx: CommandContext, e
       return handleDeclare(state, command.seat, command.cardIds, events);
     case "PASS_DECLARATION":
       return handlePass(state, command.seat, ctx, events);
+    case "REVOLT":
+      return handleRevolt(state, command.seat, ctx, events);
     case "FINALIZE_TRUMP":
       if (state.phase !== "TRUMP_FINALIZATION") return wrongPhase(state);
       return closeFinalization(state, ctx, events);

@@ -23,7 +23,7 @@ import type { GameClient } from "../client/types";
 import { useGameSnapshot } from "../client/useGameClient";
 import { describeEvent, type LogEntry, type Tone } from "../ui/events";
 import { describeSelectionLead, findMatchingGroupIds, getInSuitFollowIds, getUnplayableIdsForFollow } from "../ui/handHelpers";
-import { isDealUpForGrabs, playerDisplayName, relativePosition, SUIT_NAME_ZH } from "../ui/labels";
+import { isDealUpForGrabs, playerDisplayName, relativePosition, stealTarget, SUIT_NAME_ZH } from "../ui/labels";
 import { useChineseOnly } from "../ui/locale";
 import { sfx, type PlaySfxKind } from "../ui/sfx";
 import { useMediaQuery } from "../ui/useMediaQuery";
@@ -196,6 +196,7 @@ export function GameScreen({
         continue;
       }
       if (event.type === "TRUMP_DECLARED") sfx.declare(event.declaration.kind);
+      else if (event.type === "REVOLTED") sfx.declare("pair");
       else if (event.type === "THROW_FAILED") sfx.reject();
       else if (event.type === "CARDS_PLAYED") {
         const failed = snapshot.events.some((e) => e.type === "THROW_FAILED" && e.seat === event.seat);
@@ -218,7 +219,7 @@ export function GameScreen({
       if (!described) continue;
       entries.push({ id: ++logId.current, ...described });
       if (
-        ["THROW_FAILED", "TRUMP_FINALIZED", "KITTY_REVEAL_STARTED", "DEALER_CHANGED", "NO_DECLARATION_YET", "CARDS_REDEALT"].includes(event.type) ||
+        ["THROW_FAILED", "TRUMP_FINALIZED", "KITTY_REVEAL_STARTED", "DEALER_CHANGED", "NO_DECLARATION_YET", "CARDS_REDEALT", "REVOLTED"].includes(event.type) ||
         (event.type === "CARDS_PLAYED" && described.tone === "good")
       ) {
         setBanner(described);
@@ -346,7 +347,7 @@ export function GameScreen({
   const selectedCards = sortedHand.filter((c) => selected.has(c.id));
   const tablePoints = view.phase === "PLAYING" ? totalPoints((view.currentTrick?.plays ?? []).flatMap((p) => p.cards)) : 0;
   const declaring = DECLARING_PHASES.has(view.phase);
-  const declareOption = declaring ? matchDeclaration(selectedCards, getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules)) : null;
+  const declareOption = declaring ? matchDeclaration(selectedCards, getDeclarationOptions(view.hand, view.declaration, view.declareRank, view.rules)) : null;
   const declareSelection = async () => {
     if (!declareOption) return;
     if (await send({ type: "DECLARE_TRUMP", cardIds: selectedCards.map((c) => c.id) })) setSelected(new Set());
@@ -492,6 +493,7 @@ export function GameScreen({
               onBury={() => void submitSelection()}
               declareOption={declareOption}
               onDeclare={() => void declareSelection()}
+              onRevolt={() => void send({ type: "REVOLT" })}
             />
           </div>
         </div>
@@ -597,6 +599,7 @@ interface ActionBarProps {
   onBury: () => void;
   declareOption: DeclarationOption | null;
   onDeclare: () => void;
+  onRevolt: () => void;
 }
 
 function ActionBar({
@@ -614,6 +617,7 @@ function ActionBar({
   onBury,
   declareOption,
   onDeclare,
+  onRevolt,
 }: ActionBarProps) {
   const ctx = { levelRank: view.levelRank, trumpSuit: view.trumpSuit };
   const myTurn = view.turn === view.seat;
@@ -775,7 +779,7 @@ function ActionBar({
         {isDealUpForGrabs(view) && (
           <>
             {" "}
-            · 先亮 {view.levelRank} 者<Zh>抢庄</Zh>
+            · 先亮 {stealTarget(view, true)} 者<Zh>抢庄</Zh>
           </>
         )}
       </>
@@ -785,7 +789,7 @@ function ActionBar({
         {isDealUpForGrabs(view) && (
           <>
             {" "}
-            · First to show a {view.levelRank} takes the kitty and the deal (<Zh>抢庄</Zh>)
+            · First to show a {stealTarget(view)} takes the kitty and the deal (<Zh>抢庄</Zh>)
           </>
         )}
       </>
@@ -801,9 +805,9 @@ function ActionBar({
   } else if (view.phase === "TRUMP_FINALIZATION") {
     if (view.trump === null) {
       prompt = zhOnly ? (
-        `无人亮 ${view.levelRank} — 最后亮主机会，否则将重新发牌。`
+        `无人亮 ${stealTarget(view, true)} — 最后亮主机会，否则将重新发牌。`
       ) : (
-        `Nobody has shown a ${view.levelRank} — last call to declare, otherwise the cards are redealt.`
+        `Nobody has shown a ${stealTarget(view)} — last call to declare, otherwise the cards are redealt.`
       );
     } else if (view.dealerByDeclaration) {
       prompt = zhOnly ? (
@@ -829,14 +833,14 @@ function ActionBar({
   }
 
   if (DECLARING_PHASES.has(view.phase)) {
-    const options = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules);
+    const options = getDeclarationOptions(view.hand, view.declaration, view.declareRank, view.rules);
     if (options.length > 0) {
       const sym = declareOption ? SUIT_SYMBOL[declareOption.suit] : "";
       const overriding = view.declaration !== null;
       if (selected.length > 0 && !declareOption) {
         hint = zhOnly
-          ? `选一张 ${view.levelRank}（或一对相同的 ${view.levelRank}）来亮主`
-          : `Select one ${view.levelRank}${view.rules.deckCount === 2 ? ` (or an identical pair of ${view.levelRank}s)` : ""} to declare`;
+          ? `选一张 ${view.declareRank}（或一对相同的 ${view.declareRank}）来亮主`
+          : `Select one ${view.declareRank}${view.rules.deckCount === 2 ? ` (or an identical pair of ${view.declareRank}s)` : ""} to declare`;
       }
       actions = (
         <>
@@ -864,12 +868,39 @@ function ActionBar({
                 {declareOption.kind === "pair" ? " pair" : ""}
               </>
             ) : (
-              `Declare (select a ${view.levelRank})`
+              `Declare (select a ${view.declareRank})`
             )}
           </button>
         </>
       );
     }
+  }
+
+  if (view.canRevolt) {
+    actions = (
+      <>
+        {actions}
+        <button
+          type="button"
+          className="btn !rounded-full bg-rose-700 px-4 py-2 text-xs text-white shadow-lg hover:bg-rose-600 sm:py-1.5 sm:text-sm"
+          onClick={onRevolt}
+          title={
+            zhOnly
+              ? `手中分数不超过 ${view.rules.revoltMaxHandPoints} — 重新洗牌发牌并重新抢庄`
+              : `Your hand has ${view.rules.revoltMaxHandPoints === 0 ? "no points" : `${view.rules.revoltMaxHandPoints} points or fewer`} — reshuffle, redeal, and reopen the deal`
+          }
+          data-testid="revolt-button"
+        >
+          {zhOnly ? (
+            <Zh>造反</Zh>
+          ) : (
+            <>
+              Revolt (<Zh>造反</Zh>)
+            </>
+          )}
+        </button>
+      </>
+    );
   }
 
   const hasStatusPills = Boolean(prompt || selectionBadge || banner || (hint && !error) || error);

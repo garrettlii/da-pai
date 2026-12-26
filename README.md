@@ -57,7 +57,7 @@ Server environment variables:
 ## Tests
 
 ```bash
-pnpm test        # engine (153) + shared (17) + server (20) + web (3) tests
+pnpm test        # engine (170) + shared (26) + server (22) + web (3) tests
 pnpm e2e         # Playwright, four browsers (plus a tutorial run)
 ```
 
@@ -65,6 +65,7 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
   - deck construction, point totals, effective suits, and ranking;
   - declarations (single, pair 反主, pair-over-pair rejected, jokers rejected) and the kitty reveal (level card, suit frequency, last-revealed tie-break);
   - stealing the first deal (抢庄): the declarer takes the deal, a pair override takes it over, a redeal when nobody declares, and normal rotation from round 2;
+  - revolting (造反): who may revolt and when, the kitty counting for the dealer, and each team declaring its own level;
   - pairs and tractors (including level-card and joker edge cases) and structural following;
   - one- and two-deck throws, including weakest-component failure;
   - final-trick ×2 kitty scoring, the advancement ladder, role transitions, dealer rotation, and defending Ace;
@@ -188,6 +189,13 @@ at level 2 and nobody is dealer yet. Everyone races to show a 2:
 - If dealing ends with no declaration, there is a short last call. If nobody declares then, the cards are shuffled and dealt again. There is no 翻底牌 in the first round.
 - From round 2 on, the dealer rotates as described under role switching.
 
+**造反, revolting.** From the end of dealing until the dealer buries, a player holding no points
+(1 deck) or at most 15 (2 decks) may press **Revolt**:
+- Everything is reshuffled and redealt, and the deal is up for grabs again as in 抢庄.
+- Each team shows **its own** level card: at 7 against 2, one team races to show a 7 and the other a 2. The declaration that sets trump also decides the dealer, the defending team, and the level.
+- The dealer's hand counts the kitty once they pick it up. The others may still revolt while the dealer is burying.
+- If nobody declares, there is a last call and another redeal.
+
 **反主, trump override (2 decks only).**
 - Two identical level cards from one player's own hand override a single.
 - A pair can never be overridden.
@@ -241,7 +249,8 @@ take over, it moves to the next seat, `(dealer + 1) % 4`, on the new defending t
 | defending team (`defendingTeam`) | 庄家方 |
 | attacking / scoring team (`attackingTeam`) | 抓分方 |
 | dealer | 庄 |
-| stealing the first deal (`dealerByDeclaration`) | 抢庄 |
+| stealing the deal (`dealerByDeclaration`) | 抢庄 |
+| revolt (`REVOLT`) | 造反 |
 | trump | 主 |
 | level card (`isLevelCard`) | 级牌 |
 | playing level X (`levelRank`) | 打 X |
@@ -277,6 +286,7 @@ These follow `GAMERULES.md`. Where it was silent or ambiguous, the choice is lis
    - A throw can only be beaten by a full-shape trump ruff of a non-trump throw.
 7. **Off-suit level cards are equal.** They therefore never form a pair with each other and are never adjacent in a tractor. The trump-suit level card is adjacent to the off-suit level cards and to the trump Ace. The small joker is adjacent to the trump-suit level card.
 8. **Disconnected players count as ready** for the next round; their turns still wait for them.
+9. **造反 pacing and bots.** A bot dealer waits 4 s before burying so players have time to revolt; a human dealer may bury as soon as they like. After a revolt, dealing starts at the same seat as before. Bots revolt only when attacking, and never in the tutorial.
 
 ## Room flow
 

@@ -99,23 +99,29 @@ function ruffRisk(view: PlayerGameView, k: Knowledge, suit: EffectiveSuit): bool
 
 /** Trump cards the hand would hold if `option`'s suit became trump. */
 function trumpHolding(hand: readonly Card[], option: DeclarationOption, view: PlayerGameView): number {
-  const ctx: TrumpContext = { levelRank: view.levelRank, trumpSuit: option.suit };
+  const ctx: TrumpContext = { levelRank: view.declareRank, trumpSuit: option.suit };
   return countSuit(hand, "trump", ctx);
 }
 
 function chooseDeclaration(view: PlayerGameView, rng: Rng, declareChance: number): DeclarationOption | null {
-  const choices = getDeclarationOptions(view.hand, view.declaration, view.levelRank, view.rules);
+  const choices = getDeclarationOptions(view.hand, view.declaration, view.declareRank, view.rules);
   if (choices.length === 0) return null;
   const best = choices
     .map((option) => ({ option, holding: trumpHolding(view.hand, option, view) + (option.kind === "pair" ? 1 : 0) }))
     .sort((a, b) => b.holding - a.holding)[0] as { option: DeclarationOption; holding: number };
-  // First-round last call: passing would only cause a redeal, so always take the deal if possible.
+  // 抢庄 last call: passing would only cause a redeal, so always take the deal if possible.
   if (view.phase === "TRUMP_FINALIZATION" && view.trump === null) return best.option;
   // Never override the partner's declaration.
   if (view.declaration && teamOf(view.declaration.seat) === teamOf(view.seat)) return null;
   // About a third of a random hand is trump; declare only with at least that much.
   if (best.holding < view.hand.length / 3) return null;
   return rng.nextInt(100) / 100 < declareChance ? best.option : null;
+}
+
+/** Attackers revolt whenever they can, to get a shot at the deal; defenders already have it. */
+export function botWantsRevolt(view: PlayerGameView): boolean {
+  const dealUndecided = view.dealerByDeclaration && view.trump === null;
+  return view.canRevolt && !dealUndecided && teamOf(view.seat) !== view.defendingTeam;
 }
 
 // ---------------------------------------------------------------- burying
@@ -325,12 +331,14 @@ export function chooseBotCommand(view: PlayerGameView, rng: Rng, options: BotOpt
     case "TRUMP_FINALIZATION": {
       const choice = chooseDeclaration(view, rng, options.declareChance ?? 0.35);
       if (choice) return { type: "DECLARE_TRUMP", seat, cardIds: choice.cards.map((c) => c.id) };
+      if (botWantsRevolt(view)) return { type: "REVOLT", seat };
       if (view.phase === "TRUMP_FINALIZATION" && !view.finalizationPasses.includes(seat)) {
         return { type: "PASS_DECLARATION", seat };
       }
       return null;
     }
     case "DEALER_BURY": {
+      if (botWantsRevolt(view)) return { type: "REVOLT", seat };
       if (seat !== view.dealer) return null;
       return { type: "BURY_CARDS", seat, cardIds: chooseBury(view, viewTrumpContext(view)).map((c) => c.id) };
     }

@@ -11,6 +11,7 @@
  */
 import {
   applyCommand,
+  botWantsRevolt,
   chooseBotCommand,
   createGame,
   getEffectiveSuit,
@@ -40,6 +41,8 @@ export interface TableTiming {
   kittyRevealIntervalMs: number;
   /** Pair-override window after a two-deck single (TRUMP_FINALIZATION). */
   finalizationWindowMs: number;
+  /** Minimum time before a bot dealer buries, so players get a chance to revolt (造反). */
+  revoltWindowMs: number;
   /** Bot "thinking" delay. */
   botDelayMs: number;
   /** Extra pause before a bot leads a new trick, so humans can see the last one. */
@@ -52,6 +55,7 @@ export const DEFAULT_TIMING: TableTiming = {
   dealIntervalMs: 120,
   kittyRevealIntervalMs: 2200,
   finalizationWindowMs: 6000,
+  revoltWindowMs: 4000,
   botDelayMs: 700,
   trickPauseMs: 1600,
   roundPauseMs: 3000,
@@ -62,6 +66,7 @@ export const FAST_TIMING: TableTiming = {
   dealIntervalMs: 15,
   kittyRevealIntervalMs: 700,
   finalizationWindowMs: 2500,
+  revoltWindowMs: 1000,
   botDelayMs: 150,
   trickPauseMs: 500,
   roundPauseMs: 800,
@@ -71,6 +76,7 @@ export const INSTANT_TIMING: TableTiming = {
   dealIntervalMs: 0,
   kittyRevealIntervalMs: 0,
   finalizationWindowMs: 0,
+  revoltWindowMs: 0,
   botDelayMs: 0,
   trickPauseMs: 0,
   roundPauseMs: 0,
@@ -130,8 +136,8 @@ export interface GameTableOptions {
   initialState?: GameState;
   /**
    * Chance per deal tick that a bot holding a level card declares. Default 0.08.
-   * 0 (tutorial) leaves the race to the human; bots still declare in the
-   * first-round last call so the round can start.
+   * 0 (tutorial) leaves the race to the human and stops bots from revolting;
+   * bots still declare in the last call so the round can start.
    */
   botDeclareChanceDuringDeal?: number;
 }
@@ -398,7 +404,12 @@ export class GameTable {
   private scheduleBot(): void {
     const s = this.state;
     let seat: Seat | null = null;
-    if (s.phase === "DEALER_BURY" || s.phase === "PLAYING") {
+    let delay = this.timing.botDelayMs;
+    if (s.phase === "DEALER_BURY") {
+      const rebel = this.botDealDeclare.declareChance === 0 ? undefined : SEATS.find((x) => this.botSeats.has(x) && botWantsRevolt(this.getView(x)));
+      seat = rebel ?? s.round.turn;
+      if (rebel === undefined) delay = Math.max(delay, this.timing.revoltWindowMs);
+    } else if (s.phase === "PLAYING") {
       seat = s.round.turn;
     } else if (s.phase === "TRUMP_FINALIZATION") {
       // Human-first tables (tutorial) leave the whole first-round last call to the human; bots take the deal when it closes.
@@ -410,7 +421,7 @@ export class GameTable {
       return;
     }
     const newTrick = s.phase === "PLAYING" && s.round.currentTrick?.plays.length === 0 && s.round.completedTricks.length > 0;
-    const delay = this.timing.botDelayMs + (newTrick ? this.timing.trickPauseMs : 0);
+    if (newTrick) delay += this.timing.trickPauseMs;
     const actor = seat;
     this.setTimer("bot", `bot:${s.revision}:${actor}`, delay, () => {
       const command = chooseBotCommand(this.getView(actor), this.botRng, { declareChance: 0.25 });
