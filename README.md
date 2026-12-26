@@ -89,7 +89,7 @@ pnpm e2e         # Playwright, four browsers (plus a tutorial run)
     - rejection of stale actions, system commands, and seat spoofing;
     - token reconnection;
     - debug tools being refused when disabled.
-- **`apps/web/test`** checks the tutorial coach: every seat gets a readable tip in every phase of real bot-played rounds. It also checks that a card played last round shows again when it is dealt again in Gong Zhu.
+- **`apps/web/test`** checks the tutorial coach: every seat gets a readable tip in every phase of real bot-played rounds.
 
 ## Playwright
 
@@ -111,7 +111,7 @@ contexts** (separate localStorage, so four distinct players):
 - It plays a suggested move with Enter, finishes the round, and exits.
 
 `e2e/gongzhu.spec.ts` plays Gong Zhu (`pnpm e2e -g "Gong Zhu"` runs only the Gong Zhu tests):
-- **Four phones** play a full round by touch: tapping, flicking, and the Play button. An illegal tap is refused with the reason, one phone reconnects mid-round, every phone shows scores that match the cards taken, and whoever took the pig leads round 2.
+- **Four phones** play a full round by touch: a tap raises a card, a second tap puts it back, and the Play button plays it. An illegal card is refused with the reason, one phone reconnects mid-round, every phone shows the same face-up scoring cards and the scores they add up to, and whoever took the pig leads round 2.
 - **On desktop**, the host ends the game after a round, everyone returns to the lobby, and the same room starts Sheng Ji.
 
 `e2e/lobby-seats.spec.ts` covers choosing seats, adding bots, and rejoining by name, once for each game.

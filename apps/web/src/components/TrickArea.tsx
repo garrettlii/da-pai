@@ -14,34 +14,12 @@ import {
   type TrickPlay,
 } from "@shengji/game-engine";
 import type { TableMeta } from "@shengji/shared";
-import { CardBack, PlayingCard } from "./PlayingCard";
-import { playerDisplayName, relativePosition, type RelativePosition } from "../ui/labels";
+import { CardBack } from "./PlayingCard";
+import { playerDisplayName, relativePosition } from "../ui/labels";
 import { useChineseOnly } from "../ui/locale";
 import { useMediaQuery } from "../ui/useMediaQuery";
+import { Felt, TrickResult, TrickSlot, useTrickResolution } from "./TrickParts";
 import { Bi, Zh } from "./Zh";
-
-const SLOT_WRAPPER_CLASS: Record<RelativePosition, string> = {
-  bottom: "pointer-events-none absolute inset-x-0 bottom-1.5 z-10 flex justify-center sm:bottom-3",
-  top: "pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center sm:top-3",
-  left: "pointer-events-none absolute inset-y-0 left-2.5 z-10 flex items-center sm:left-8",
-  right: "pointer-events-none absolute inset-y-0 right-2.5 z-10 flex items-center sm:right-8",
-};
-
-const ENTER_CLASS: Record<RelativePosition, string> = {
-  bottom: "trick-enter-bottom",
-  top: "trick-enter-top",
-  left: "trick-enter-left",
-  right: "trick-enter-right",
-};
-
-const SWEEP_CLASS: Record<RelativePosition, string> = {
-  bottom: "trick-sweep-bottom",
-  top: "trick-sweep-top",
-  left: "trick-sweep-left",
-  right: "trick-sweep-right",
-};
-
-type ResolutionStage = "beat" | "sweep" | "settled";
 
 function getSpecialTag(
   play: TrickPlay,
@@ -71,27 +49,7 @@ export function TrickArea({ view, meta, tutorial = false }: { view: PlayerGameVi
   const completedCount = view.completedTricks.length;
   const last = view.completedTricks.at(-1) ?? null;
 
-  const [prevCompletedCount, setPrevCompletedCount] = useState(completedCount);
-  const [resolutionStage, setResolutionStage] = useState<ResolutionStage>("settled");
-
-  if (completedCount !== prevCompletedCount) {
-    setPrevCompletedCount(completedCount);
-    if (completedCount > prevCompletedCount && !reducedMotion) {
-      setResolutionStage("beat");
-    } else {
-      setResolutionStage("settled");
-    }
-  }
-  if (resolutionStage !== "settled" && current && current.plays.length > 0) {
-    setResolutionStage("settled");
-  }
-
-  useEffect(() => {
-    if (resolutionStage === "settled") return;
-    const nextStage: ResolutionStage = resolutionStage === "beat" ? "sweep" : "settled";
-    const timer = setTimeout(() => setResolutionStage(nextStage), 550);
-    return () => clearTimeout(timer);
-  }, [resolutionStage, completedCount]);
+  const resolutionStage = useTrickResolution(completedCount, (current?.plays.length ?? 0) > 0);
 
   const showingLast =
     (!current || current.plays.length === 0) &&
@@ -157,83 +115,77 @@ export function TrickArea({ view, meta, tutorial = false }: { view: PlayerGameVi
   const kittyStackCount = Math.min(4, remainingKitty);
 
   return (
-    <div
-      className={`felt-perspective relative mx-auto flex h-[min(15rem,100cqh)] w-full max-w-[23.5rem] shrink-0 items-center justify-center sm:h-[min(44rem,calc(100cqh-2.5rem))] sm:max-w-none ${
-        thumping ? "table-thump" : ""
-      }`}
-      data-testid="trick-area"
-    >
-      <div className={`felt-plane relative h-full w-full sm:absolute sm:inset-x-0 sm:bottom-0 sm:h-[132%] ${myTurn ? "felt-myturn" : ""} ${celebrating ? (myTeamWon ? "felt-win" : "felt-lose") : ""}`}>
-        {showKittyStack && kittyStackCount > 0 ? (
-          <div
-            className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1"
-            aria-label={zhOnly ? `底牌 ${view.rules.kittySize} 张` : `Kitty ${view.rules.kittySize} cards`}
-          >
-            <div className="flex items-center">
-              {Array.from({ length: kittyStackCount }, (_, i) => (
-                <CardBack
-                  key={i}
-                  size="md"
-                  className={`shadow-[1px_1px_0_rgba(255,255,255,0.5),2px_3px_6px_rgba(0,0,0,0.5)] ${i === 0 ? "" : "-ml-11 sm:-ml-[3.9rem]"}`}
-                />
-              ))}
-            </div>
-            <span className="whitespace-nowrap rounded-full bg-black/50 px-3 py-1 text-xs font-semibold text-amber-100/95 shadow-xs backdrop-blur-xs sm:text-sm">
-              <Bi zh="底牌" en="Kitty" zhOnly={zhOnly} /> ×{view.rules.kittySize}
-            </span>
+    <Felt myTurn={myTurn} flash={celebrating ? (myTeamWon ? "win" : "lose") : null} thumping={thumping}>
+      {showKittyStack && kittyStackCount > 0 ? (
+        <div
+          className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1"
+          aria-label={zhOnly ? `底牌 ${view.rules.kittySize} 张` : `Kitty ${view.rules.kittySize} cards`}
+        >
+          <div className="flex items-center">
+            {Array.from({ length: kittyStackCount }, (_, i) => (
+              <CardBack
+                key={i}
+                size="md"
+                className={`shadow-[1px_1px_0_rgba(255,255,255,0.5),2px_3px_6px_rgba(0,0,0,0.5)] ${i === 0 ? "" : "-ml-11 sm:-ml-[3.9rem]"}`}
+              />
+            ))}
           </div>
-        ) : null}
+          <span className="whitespace-nowrap rounded-full bg-black/50 px-3 py-1 text-xs font-semibold text-amber-100/95 shadow-xs backdrop-blur-xs sm:text-sm">
+            <Bi zh="底牌" en="Kitty" zhOnly={zhOnly} /> ×{view.rules.kittySize}
+          </span>
+        </div>
+      ) : null}
 
-        {!showingLast && activePoints > 0 && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-100 shadow-sm backdrop-blur-xs sm:block">
-            {zhOnly ? `桌上: +${activePoints} 分` : `Table: +${activePoints} pts`}
-          </div>
-        )}
+      {!showingLast && activePoints > 0 && (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-amber-300/40 bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-100 shadow-sm backdrop-blur-xs sm:block">
+          {zhOnly ? `桌上: +${activePoints} 分` : `Table: +${activePoints} pts`}
+        </div>
+      )}
 
-        {showResolution && (
-          <div className="absolute left-1/2 top-[45%] z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1">
-            {last.attackersWon && last.points > 0 && (
-              <span
-                key={`pts-${completedCount}`}
-                className="float-points pointer-events-none rounded-full bg-amber-300 px-4 py-1 text-lg font-black text-amber-950 shadow-[0_0_24px_rgba(252,211,77,0.8)] sm:text-2xl"
-              >
-                +{last.points} {zhOnly ? "分" : "pts"}
-              </span>
-            )}
-            <div
-              className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold shadow-md backdrop-blur-xs ${
-                celebrating
-                  ? `trick-win-pop text-sm font-extrabold sm:text-base ${myTeamWon ? "bg-emerald-400/90 text-emerald-950" : "bg-rose-500/85 text-white"}`
-                  : "bg-black/50 text-white/95"
-              }`}
-            >
-              {zhOnly ? (
-                <>
-                  <Zh>上一轮</Zh> · {playerDisplayName(meta, last.winner, true)} <Zh>胜出</Zh>
-                  {last.points > 0 ? ` (${last.points}分)` : ""}
-                </>
-              ) : (
-                <>
-                  Last trick · {playerDisplayName(meta, last.winner, false)} won{last.points > 0 ? ` (${last.points} pts)` : ""}
-                </>
-              )}
-            </div>
-          </div>
-        )}
+      {showResolution && (
+        <TrickResult
+          resultKey={completedCount}
+          points={last.attackersWon && last.points > 0 ? `+${last.points} ${zhOnly ? "分" : "pts"}` : null}
+          tone={myTeamWon ? "win" : "lose"}
+          celebrating={celebrating}
+        >
+          {zhOnly ? (
+            <>
+              <Zh>上一轮</Zh> · {playerDisplayName(meta, last.winner, true)} <Zh>胜出</Zh>
+              {last.points > 0 ? ` (${last.points}分)` : ""}
+            </>
+          ) : (
+            <>
+              Last trick · {playerDisplayName(meta, last.winner, false)} won{last.points > 0 ? ` (${last.points} pts)` : ""}
+            </>
+          )}
+        </TrickResult>
+      )}
 
+      {plays.map((play, playIndex) => {
+        const position = relativePosition(view.seat, play.seat);
+        const isWinner = winner === play.seat;
+        const isLeading = !showingLast && leadingSeat === play.seat;
+        const isLeadPlay = playIndex === 0;
+        const specialTag = getSpecialTag(play, playIndex, lead, ctx, view.rules);
 
-        {plays.map((play, playIndex) => {
-          const position = relativePosition(view.seat, play.seat);
-          const isWinner = winner === play.seat;
-          const isLeading = !showingLast && leadingSeat === play.seat;
-          const isLeadPlay = playIndex === 0;
-          const specialTag = getSpecialTag(play, playIndex, lead, ctx, view.rules);
-          const sweepClass = sweeping && !isWinner && winnerPosition ? SWEEP_CLASS[winnerPosition] : "";
-
-          return (
-            <div key={play.seat} className={SLOT_WRAPPER_CLASS[position]}>
-              <div className={`${ENTER_CLASS[position]} pointer-events-auto relative flex flex-col items-center gap-0.5 sm:gap-1`} data-testid={`trick-${play.seat}`}>
-              {tutorial && (specialTag || isLeading || (!showingLast && isLeadPlay)) && (
+        return (
+          <TrickSlot
+            key={play.seat}
+            position={position}
+            testId={`trick-${play.seat}`}
+            cards={play.cards}
+            isWinner={isWinner}
+            sweepTo={sweeping && !isWinner ? winnerPosition : null}
+            celebrating={celebrating}
+            cool={!myTeamWon}
+            ring={!showingLast}
+            dimmed={showResolution && !sweeping && !isWinner}
+            frameClass={isLeading && tutorial ? "rounded-lg ring-2 ring-amber-300/80 ring-offset-1 ring-offset-emerald-950/40" : ""}
+            highlight={(card) => (forcedIds.has(card.id) ? "forced" : null)}
+            isLevel={(card) => isLevelCard(card, view.levelRank)}
+            tag={
+              tutorial && (specialTag || isLeading || (!showingLast && isLeadPlay)) && (
                 // One tag at most (play type, else current winner, else lead), floating above the cards so it never
                 // widens the slot; side seats anchor it to the inner edge so it stays on screen.
                 <span
@@ -249,32 +201,11 @@ export function TrickArea({ view, meta, tutorial = false }: { view: PlayerGameVi
                     <Bi zh="首家" en="Lead" zhOnly={zhOnly} order="zh-first" sep=" · " />
                   )}
                 </span>
-              )}
-              <div
-                className={`relative flex ${sweepClass} ${isWinner && celebrating ? "winner-glow" : ""} ${
-                  isLeading && tutorial ? "rounded-lg ring-2 ring-amber-300/80 ring-offset-1 ring-offset-emerald-950/40" : ""
-                }`}
-              >
-                {/* Landing shockwave on each new play; a gold burst behind the trick winner. */}
-                {!showingLast && <span className="play-ring" aria-hidden />}
-                {isWinner && celebrating && <span className={`trick-burst ${myTeamWon ? "" : "trick-burst-cool"}`} aria-hidden />}
-                {play.cards.map((card, i) => (
-                  <PlayingCard
-                    key={card.id}
-                    card={card}
-                    size="trick"
-                    className={`${i === 0 ? "" : "-ml-6 sm:-ml-11"} shadow-[0_12px_26px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.72)]`}
-                    isLevel={isLevelCard(card, view.levelRank)}
-                    highlight={isWinner ? "winner" : forcedIds.has(card.id) ? "forced" : null}
-                    dimmed={showResolution && !sweeping && !isWinner}
-                  />
-                ))}
-              </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+              )
+            }
+          />
+        );
+      })}
+    </Felt>
   );
 }

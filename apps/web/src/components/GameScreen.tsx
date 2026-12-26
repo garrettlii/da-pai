@@ -73,7 +73,7 @@ function matchDeclaration(selected: readonly Card[], options: readonly Declarati
 }
 
 /** Enter submits the selection unless focus is somewhere Enter already means something else. */
-function enterSubmitsSelection(event: KeyboardEvent): boolean {
+export function enterSubmitsSelection(event: KeyboardEvent): boolean {
   if (event.key !== "Enter" || event.repeat || event.isComposing) return false;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   const target = event.target instanceof HTMLElement ? event.target : null;

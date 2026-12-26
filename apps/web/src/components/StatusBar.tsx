@@ -71,7 +71,7 @@ function scoreTierLabel(points: number, rules: RuleSet, zhOnly: boolean): ReactN
   return zhOnly ? `上台+${levels}级 · 差${toNext}分再升` : `Take over +${levels} · ${toNext} to next`;
 }
 
-function Item({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
+export function Item({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
   return (
     <div className="flex flex-col leading-tight" data-testid={testId}>
       <span className="hidden text-[10px] font-semibold uppercase tracking-wide text-emerald-100/70 sm:block" data-item-label>
@@ -106,7 +106,6 @@ export function StatusBar({
   onToggleHistoryEnabled,
   historyPanel,
 }: StatusBarProps) {
-  const [muted, setMuted] = useState(() => sfx.isMuted());
   const [mobileDetails, setMobileDetails] = useState(false);
   const zhOnly = useChineseOnly();
   const trumpSuit = view.trumpSuit;
@@ -125,12 +124,6 @@ export function StatusBar({
       (onOpenHistory && historyEnabled) ||
       onToggleHistoryEnabled,
   );
-
-  const onToggleMute = () => {
-    const next = sfx.toggleMuted();
-    setMuted(next);
-    if (!next) sfx.select();
-  };
 
   return (
     <header
@@ -248,34 +241,7 @@ export function StatusBar({
           >
             {mobileDetails ? "×" : "i"}
           </button>
-          <button
-            type="button"
-            onClick={() => toggleChineseOnly()}
-            aria-pressed={zhOnly}
-            aria-label={zhOnly ? "Show English labels" : "Hide English labels (Chinese only)"}
-            title={zhOnly ? "Showing Chinese only — click to show English" : "Hide English labels (Chinese only)"}
-            data-testid="zh-only-toggle"
-            className={`btn-xs hidden items-center gap-1 rounded-full border px-2 py-1 text-[11px] sm:inline-flex sm:px-2.5 sm:text-xs ${
-              zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/15"
-            }`}
-          >
-            <Zh placement="bottom">{zhOnly ? "纯中文" : "中英"}</Zh>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-pressed={!muted}
-            aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
-            title={muted ? "Sound muted — click to turn on" : "Sound on — click to mute"}
-            data-testid="sound-toggle"
-            className="btn-xs inline-flex items-center gap-1.5 rounded-full border border-white/15 px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs"
-          >
-            <SpeakerIcon muted={muted} />
-            <span className="hidden sm:inline">
-              {zhOnly ? <Zh placement="bottom">{muted ? "静音" : "音效"}</Zh> : muted ? "Muted" : "Sound On"}
-            </span>
-          </button>
+          <LanguageAndSound />
         </div>
       </div>
 
@@ -384,7 +350,50 @@ export function StatusBar({
   );
 }
 
-function HistoryIcon() {
+/** Header controls both games share: Chinese-only labels (larger screens) and sound. */
+export function LanguageAndSound() {
+  const zhOnly = useChineseOnly();
+  const [muted, setMuted] = useState(() => sfx.isMuted());
+  const onToggleMute = () => {
+    const next = sfx.toggleMuted();
+    setMuted(next);
+    if (!next) sfx.select();
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => toggleChineseOnly()}
+        aria-pressed={zhOnly}
+        aria-label={zhOnly ? "Show English labels" : "Hide English labels (Chinese only)"}
+        title={zhOnly ? "Showing Chinese only — click to show English" : "Hide English labels (Chinese only)"}
+        data-testid="zh-only-toggle"
+        className={`btn-xs hidden items-center gap-1 rounded-full border px-2 py-1 text-[11px] sm:inline-flex sm:px-2.5 sm:text-xs ${
+          zhOnly ? "border-amber-300/70 bg-amber-400/25 text-amber-100" : "border-white/15"
+        }`}
+      >
+        <Zh placement="bottom">{zhOnly ? "纯中文" : "中英"}</Zh>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleMute}
+        aria-pressed={!muted}
+        aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
+        title={muted ? "Sound muted — click to turn on" : "Sound on — click to mute"}
+        data-testid="sound-toggle"
+        className="btn-xs inline-flex items-center gap-1.5 rounded-full border border-white/15 px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs"
+      >
+        <SpeakerIcon muted={muted} />
+        <span className="hidden sm:inline">
+          {zhOnly ? <Zh placement="bottom">{muted ? "静音" : "音效"}</Zh> : muted ? "Muted" : "Sound On"}
+        </span>
+      </button>
+    </>
+  );
+}
+
+export function HistoryIcon() {
   return (
     <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
       <path d="M4 5.5h12M4 10h12M4 14.5h8" />

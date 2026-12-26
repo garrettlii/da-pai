@@ -30,6 +30,10 @@ export interface HandProps {
   dimmedIds?: ReadonlySet<string>;
   /** Right-click on the hand submits the current selection when ready. */
   onQuickPlay?: () => void;
+  /** Point badges on 5, 10 and K. */
+  showPoints?: boolean;
+  /** Phones: overlap just enough to show the whole hand without scrolling. */
+  fitPhone?: boolean;
 }
 
 function overlapMarginClass(count: number): string {
@@ -98,6 +102,8 @@ export function Hand({
   isKitty,
   dimmedIds,
   onQuickPlay,
+  showPoints = true,
+  fitPhone = false,
 }: HandProps) {
   const zhOnly = useChineseOnly();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -209,6 +215,8 @@ export function Hand({
   };
 
   const cardOverlap = overlapMarginClass(cards.length);
+  // Screen width less the hand's padding and one 4rem card, shared between the remaining cards.
+  const fitStyle = fitPhone ? ({ "--fit": `min(-1rem, calc((100vw - 6.1rem) / ${Math.max(1, cards.length - 1)} - 4rem))` } as CSSProperties) : undefined;
 
   return (
     <div
@@ -225,10 +233,11 @@ export function Hand({
       >
         {cards.map((card, index) => {
           const isSelected = selected.has(card.id);
+          const dimmed = dimmedIds?.has(card.id) ?? false;
           const isRejected = rejected?.ids.has(card.id) ?? false;
           const prev = index > 0 ? cards[index - 1] : undefined;
           const suitBreak = prev !== undefined && getEffectiveSuit !== undefined && getEffectiveSuit(prev) !== getEffectiveSuit(card);
-          const marginClass = index === 0 ? "ml-0" : suitBreak ? "ml-2 sm:ml-3" : cardOverlap;
+          const marginClass = index === 0 ? "ml-0" : `${suitBreak ? "ml-2 sm:ml-3" : cardOverlap} ${fitPhone ? "max-sm:ml-(--fit)" : ""}`;
           // Phones and reduced motion have no fan: a plain lift. The fan (sm+) carries the lift in --fan-y.
           const poseClass = reducedMotion
             ? isSelected
@@ -246,7 +255,7 @@ export function Hand({
               aria-pressed={isSelected}
               aria-label={`${cardText(card, zhOnly)}${isSelected ? (zhOnly ? ", 已选" : ", selected") : ""}`}
               disabled={disabled}
-              style={fanCardStyle(index, cards.length, hoveredIndex, reducedMotion, isSelected)}
+              style={{ ...fanCardStyle(index, cards.length, hoveredIndex, reducedMotion, isSelected), ...fitStyle }}
               onPointerDown={(e) => onPointerDown(e, card.id)}
               onPointerEnter={() => onPointerEnter(card.id, index)}
               onClick={() => onCardClick(card.id)}
@@ -270,7 +279,10 @@ export function Hand({
                   isLevel={isLevel ? isLevel(card) : false}
                   isKitty={isKitty ? isKitty(card) : false}
                   highlight={revealedIds.has(card.id) ? "level" : null}
-                  dimmed={dimmedIds?.has(card.id) ?? false}
+                  dimmed={!fitPhone && dimmed}
+                  // Tightly overlapped cards must stay opaque, or the suit beneath shows through.
+                  className={fitPhone && dimmed ? "brightness-[0.62]" : ""}
+                  showPoints={showPoints}
                 />
               </span>
             </button>

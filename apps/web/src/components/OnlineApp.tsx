@@ -34,22 +34,34 @@ export function OnlineApp({ session, onPlayLocal }: { session: OnlineSession; on
       </div>
     );
   }
-  if (state.lobby.started && state.gongzhu) {
+  const lobby = state.lobby;
+  if (!lobby.started || !(state.snapshot || state.gongzhu)) return <Lobby session={session} lobby={lobby} />;
+
+  const isHost = lobby.seats[lobby.you]?.isHost === true;
+  const roomStrip = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-black/30 px-4 py-1 text-xs text-white/85">
+      <span>
+        Room <span className="font-mono font-bold tracking-widest">{lobby.code}</span>
+      </span>
+      {state.connection !== "connected" && (
+        <span className="rounded bg-amber-300 px-2 font-semibold text-amber-950" role="status" data-testid="reconnecting">
+          Connection lost — reconnecting…
+        </span>
+      )}
+      <LeaveButton session={session} />
+    </div>
+  );
+  if (state.gongzhu) {
     return (
       <GongzhuScreen
         client={session.gameClient}
         update={state.gongzhu}
-        roomCode={state.lobby.code}
-        isHost={state.lobby.seats[state.lobby.you]?.isHost === true}
         connected={state.connection === "connected"}
-        onLeave={() => void session.leave()}
-        onEndGame={() => void session.newMatch()}
+        headerExtra={roomStrip}
+        onEndGame={isHost ? () => void session.newMatch() : undefined}
       />
     );
   }
-  if (!state.lobby.started || !state.snapshot) return <Lobby session={session} lobby={state.lobby} />;
-
-  const lobby = state.lobby;
   if (lobby.tutorial) {
     return (
       <GameScreen
@@ -79,19 +91,7 @@ export function OnlineApp({ session, onPlayLocal }: { session: OnlineSession; on
       onToggleHistoryEnabled={
         lobby.seats[lobby.you]?.isHost === true ? (allow) => void session.setHistory(allow) : undefined
       }
-      headerExtra={
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-black/30 px-4 py-1 text-xs text-white/85">
-          <span>
-            Room <span className="font-mono font-bold tracking-widest">{lobby.code}</span>
-          </span>
-          {state.connection !== "connected" && (
-            <span className="rounded bg-amber-300 px-2 font-semibold text-amber-950" role="status" data-testid="reconnecting">
-              Connection lost — reconnecting…
-            </span>
-          )}
-          <LeaveButton session={session} />
-        </div>
-      }
+      headerExtra={roomStrip}
       devPanel={import.meta.env.DEV && lobby.debug ? <OnlineDevPanel session={session} /> : undefined}
       matchOverActions={<MatchOverActions session={session} isHost={lobby.seats[lobby.you]?.isHost === true} />}
     />

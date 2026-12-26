@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Seat } from "@shengji/game-engine";
 import type { SeatInfo } from "@shengji/shared";
 import { PlayerAvatar } from "./Avatar";
@@ -19,6 +20,8 @@ export interface SeatPanelProps {
   /** Active animated emoji reaction shown briefly beneath the player's name. */
   reaction?: ActiveReaction | null;
   orientation: "horizontal" | "vertical";
+  /** Badges for games without team roles. */
+  badges?: ReactNode;
 }
 
 /** Another player: compact frosted plaque with name, role/status badges, mini card back + count. */
@@ -33,6 +36,7 @@ export function SeatPanel({
   rolesOpen = false,
   reaction = null,
   orientation,
+  badges,
 }: SeatPanelProps) {
   const zhOnly = useChineseOnly();
   const displayName = info
@@ -76,6 +80,7 @@ export function SeatPanel({
               <Zh placement={tooltipPlacement}>{defending ? "庄家方" : "抓分方"}</Zh>
             </span>
           )}
+          {badges}
           {info?.connected === false && (
             <span className="rounded bg-slate-500 px-1.5 py-0.5 text-white">
               {info.isBot ? (zhOnly ? <Zh placement={tooltipPlacement}>离线·托管</Zh> : "Offline · bot playing") : zhOnly ? <Zh placement={tooltipPlacement}>离线</Zh> : "Offline"}
