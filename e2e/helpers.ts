@@ -56,20 +56,35 @@ export async function joinRoom(player: Player, code: string): Promise<void> {
   await player.page.getByTestId("name-input").fill(player.name);
   await player.page.getByTestId("code-input").fill(code);
   await player.page.getByTestId("join-room").click();
-  await expect(player.page.getByTestId("lobby")).toBeVisible();
+  // Rejoining a started match goes straight to the table.
+  await expect(player.page.getByTestId("lobby").or(player.page.getByTestId("your-seat-plaque"))).toBeVisible();
 }
 
 export async function viewOf(page: Page): Promise<PlayerGameView | null> {
   return page.evaluate(() => window.__SHENGJI_VIEW__ ?? null);
 }
 
-/** Makes the hand selection exactly `cardIds`. A rejected play (e.g. a failed throw) leaves its cards selected. */
+/**
+ * Makes the hand selection exactly `cardIds`. A rejected play (e.g. a failed throw) leaves its cards selected, and a
+ * click can land on a neighbour if the fan moves under the pointer, so re-check and correct until it matches.
+ */
 async function clickCards(page: Page, cardIds: string[]): Promise<void> {
-  const pressed = await page.locator('[data-card-id][aria-pressed="true"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-card-id")!));
-  const toggle = [...pressed.filter((id) => !cardIds.includes(id)), ...cardIds.filter((id) => !pressed.includes(id))];
-  for (const id of toggle) await clickHandCard(page, id);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const pressed = await page.locator('[data-card-id][aria-pressed="true"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-card-id")!));
+    const toggle = [...pressed.filter((id) => !cardIds.includes(id)), ...cardIds.filter((id) => !pressed.includes(id))];
+    if (toggle.length === 0) return;
+    for (const id of toggle) await clickHandCard(page, id);
+  }
   for (const id of cardIds) await expect(page.locator(`[data-card-id="${id}"]`)).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-card-id][aria-pressed="true"]')).toHaveCount(cardIds.length);
+}
+
+/** Clicks a button that disappears when its window closes; false if it went away first. */
+async function clickIfOpen(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).click({ timeout: 2000 }).then(
+    () => true,
+    () => false,
+  );
 }
 
 /**
@@ -102,12 +117,10 @@ export async function act(player: Player, rng: Rng): Promise<boolean> {
       await page.keyboard.press("Enter");
       break;
     case "PASS_DECLARATION":
-      if (!(await page.getByTestId("pass-declaration").isVisible())) return false;
-      await page.getByTestId("pass-declaration").click();
+      if (!(await clickIfOpen(page, "pass-declaration"))) return false;
       break;
     case "REVOLT":
-      if (!(await page.getByTestId("revolt-button").isVisible())) return false;
-      await page.getByTestId("revolt-button").click();
+      if (!(await clickIfOpen(page, "revolt-button"))) return false;
       break;
     case "DECLARE_TRUMP": {
       // Only offered by the bot policy in the first-round last call (抢庄), where passing would redeal.

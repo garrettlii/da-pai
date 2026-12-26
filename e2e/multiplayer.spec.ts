@@ -55,8 +55,13 @@ test("four browsers play a full one-deck round, reconnect mid-round, and hand of
       onStep: async () => {
         // Partway through the tricks, Carol's tab dies and comes back.
         const carol = players[2]!;
-        const view = await viewOf(carol.page);
-        if (reconnected || !view || view.phase !== "PLAYING" || view.completedTricks.length < 3) return;
+        if (reconnected) return;
+        const views = await Promise.all(players.map((p) => viewOf(p.page)));
+        const view = views[2];
+        if (!view || view.phase !== "PLAYING" || view.completedTricks.length < 3) return;
+        // Not on her turn: the stand-in bot would play one of her cards. Her own page may lag, so ask the freshest view.
+        const latest = views.reduce((a, b) => ((b?.revision ?? -1) > (a?.revision ?? -1) ? b : a));
+        if (latest!.turn === 2) return;
         reconnected = true;
         const handBefore = view.hand.map((c) => c.id).sort();
         await carol.page.close();
